@@ -2064,7 +2064,7 @@ body.is-resizing-rail * {
   width: 1px;
   background: linear-gradient(to bottom, transparent, var(--accent) 12%, var(--accent) 88%, transparent);
   opacity: 0;
-  animation: tab-scan 3.2s cubic-bezier(0.5, 0, 0.2, 1) infinite;
+  animation: tab-scan 3.6s linear infinite;
 }
 
 .working-scan::after {
@@ -2072,205 +2072,77 @@ body.is-resizing-rail * {
   top: 0;
   bottom: 0;
   right: 1px;
-  width: 30px;
+  width: 34px;
   content: "";
-  background: linear-gradient(90deg, transparent, rgba(168, 95, 44, 0.09));
+  background: linear-gradient(90deg, transparent, rgba(168, 95, 44, 0.10));
 }
 
+/* Eight plucks laid out like a short arpeggio.  Each note's delay is the time
+   the scan line reaches its x position (12px -> 246px over 88% of 3.6s), so a
+   note blooms exactly as the line passes it. */
 .working-note {
   top: 6px;
   left: 48px;
-  width: 8px;
-  height: 8px;
+  width: 9px;
+  height: 9px;
+  margin: 0;
   background: var(--accent);
-  box-shadow: 0 0 0 0 rgba(168, 95, 44, 0.28);
+  box-shadow: 0 0 0 0 rgba(168, 95, 44, 0.3);
   opacity: 0;
-  animation: tab-pluck 3.2s cubic-bezier(0.2, 0.7, 0.2, 1) infinite;
+  animation: tab-pluck 3.6s ease-out infinite;
 }
 
-.working-note.note-1 { left: 48px; top: 6px; animation-delay: 0.12s; }
-.working-note.note-2 { left: 86px; top: 30px; animation-delay: 0.52s; }
-.working-note.note-3 { left: 124px; top: 54px; animation-delay: 0.94s; }
-.working-note.note-4 { left: 162px; top: 78px; animation-delay: 1.36s; }
-.working-note.note-5 { left: 198px; top: 102px; animation-delay: 1.78s; }
-.working-note.note-6 { left: 228px; top: 126px; animation-delay: 2.18s; }
+.working-note.note-1 { left: 31px;  top: 77px;  animation-delay: 0.32s; }
+.working-note.note-2 { left: 61px;  top: 29px;  animation-delay: 0.72s; }
+.working-note.note-3 { left: 91px;  top: 53px;  animation-delay: 1.13s; }
+.working-note.note-4 { left: 121px; top: 5px;   animation-delay: 1.54s; }
+.working-note.note-5 { left: 151px; top: 53px;  animation-delay: 1.95s; }
+.working-note.note-6 { left: 181px; top: 29px;  animation-delay: 2.36s; }
+.working-note.note-7 { left: 211px; top: 77px;  animation-delay: 2.76s; }
+.working-note.note-8 { left: 235px; top: 53px;  animation-delay: 3.09s; }
 
 @keyframes tab-scan {
   0% { left: 12px; opacity: 0; }
-  7% { opacity: 1; }
-  86% { opacity: 1; }
-  100% { left: 246px; opacity: 0; }
+  4% { opacity: 1; }
+  88% { left: 246px; opacity: 1; }
+  94%, 100% { left: 246px; opacity: 0; }
 }
 
 @keyframes tab-pluck {
-  0%, 8% {
+  0% {
     opacity: 0;
-    transform: scale(0.45);
-    box-shadow: 0 0 0 0 rgba(168, 95, 44, 0.28);
+    transform: scale(0.4);
+    box-shadow: 0 0 0 0 rgba(168, 95, 44, 0.32);
   }
-  16% {
+  4% {
+    opacity: 1;
+    transform: scale(1.18);
+  }
+  9% {
     opacity: 1;
     transform: scale(1);
+    box-shadow: 0 0 0 7px rgba(168, 95, 44, 0);
   }
-  32% {
-    opacity: 1;
+  38% {
+    opacity: 0.85;
     transform: scale(1);
-    box-shadow: 0 0 0 5px rgba(168, 95, 44, 0);
   }
-  58%, 100% {
+  60%, 100% {
     opacity: 0;
-    transform: scale(0.7);
+    transform: scale(0.8);
     box-shadow: 0 0 0 0 rgba(168, 95, 44, 0);
   }
 }
 
-/* ---------- Player toolbar rhythm ---------- */
-.toolbar-playback {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 8px;
+.gpu-label {
+  padding-left: 8px;
+  color: var(--muted);
+  border-left: 1px solid var(--line-strong);
+  font-variant-numeric: tabular-nums;
 }
 
-.toolbar-seek {
-  display: flex;
-  flex: 1 1 260px;
-  align-items: center;
-  gap: 10px;
-  min-width: 210px;
-}
-
-.seek-wrap {
-  min-width: 90px;
-}
-
-.volume-wrap {
-  width: 72px;
-}
-
-#volume-slider {
-  width: 100%;
-  height: 20px;
-  margin: 0;
-  cursor: pointer;
-  background: transparent;
-  appearance: none;
-}
-
-#volume-slider::-webkit-slider-runnable-track {
-  height: 2px;
-  background: var(--line-strong);
-  border-radius: 2px;
-}
-
-#volume-slider::-moz-range-track {
-  height: 2px;
-  background: var(--line-strong);
-  border-radius: 2px;
-}
-
-#volume-slider::-webkit-slider-thumb {
-  width: 10px;
-  height: 10px;
-  margin-top: -4px;
-  background: var(--accent);
-  border: 2px solid var(--canvas);
-  border-radius: 50%;
-  box-shadow: 0 0 0 1px var(--accent);
-  appearance: none;
-}
-
-#volume-slider::-moz-range-thumb {
-  width: 8px;
-  height: 8px;
-  background: var(--accent);
-  border: 2px solid var(--canvas);
-  border-radius: 50%;
-  box-shadow: 0 0 0 1px var(--accent);
-}
-
-#volume-slider:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
-}
-
-#volume-slider:disabled {
-  cursor: not-allowed;
-  opacity: 0.35;
-}
-
-.player-status {
-  flex: 1 1 90px;
-}
-
-@media (max-width: 1180px) and (min-width: 981px) {
-  .empty-state {
-    grid-template-columns: minmax(250px, 320px) minmax(280px, 420px);
-    gap: 32px;
-    padding: 40px 30px;
-  }
-
-  .empty-visual {
-    max-width: 320px;
-  }
-}
-
-@media (max-width: 980px) {
-  .workspace {
-    grid-template-columns: 1fr;
-  }
-
-  .toolbar-playback {
-    order: 2;
-  }
-
-  .toolbar-seek {
-    order: 3;
-    flex-basis: 100%;
-  }
-
-  .seek-wrap {
-    order: 0;
-    flex-basis: auto;
-  }
-
-  .bar-readout {
-    order: 2;
-    margin-left: 0;
-  }
-
-  .empty-state {
-    grid-template-columns: 1fr;
-    max-width: 560px;
-  }
-
-  .empty-visual {
-    width: 320px;
-    max-width: 320px;
-    justify-self: start;
-  }
-}
-
-@media (max-width: 560px) {
-  .pair-action {
-    display: none;
-  }
-
-  .toolbar-playback {
-    width: 100%;
-  }
-
-  .volume-wrap {
-    flex: 1 1 auto;
-    width: auto;
-    max-width: 120px;
-  }
-
-  .empty-visual {
-    width: 280px;
-    max-width: 280px;
-  }
-}
+.gpu-label[data-load="mid"] { color: var(--accent); }
+.gpu-label[data-load="high"] { color: var(--red); }
 
 @media (prefers-reduced-motion: reduce) {
   .working-scan {
@@ -2581,4 +2453,47 @@ body.is-resizing-rail * {
 .adv-input:disabled {
   cursor: default;
   opacity: 0.55;
+}
+
+/* ---------- Recording / MIDI mix ---------- */
+.blend-wrap {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 11.5px;
+  letter-spacing: 0.02em;
+}
+
+.blend-wrap[hidden] { display: none; }
+
+.blend-wrap input[type="range"] {
+  width: 96px;
+  accent-color: var(--accent);
+}
+
+.blend-end {
+  text-transform: uppercase;
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+}
+
+.blend-readout {
+  min-width: 62px;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* Keep the mix, mute and volume controls on one row. */
+.toolbar-playback {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 10px;
+}
+
+.toolbar-playback .volume-wrap input[type="range"] {
+  width: 72px;
+  accent-color: var(--accent);
 }

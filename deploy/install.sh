@@ -105,7 +105,7 @@ echo
 
 echo "Next steps"
 echo "  1. Check the app starts on loopback:"
-echo "       cd ${REPO_DIR} && TABULA_PUBLIC=1 TABULA_ALLOW_URLS=0 TABULA_MAX_AUDIO_MB=20 \\"
+echo "       cd ${REPO_DIR} && TABULA_PUBLIC=1 TABULA_ALLOW_URLS=1 TABULA_MAX_AUDIO_MB=20 \\"
 echo "         .venv/bin/python3 -m webapp.server --host 127.0.0.1 --port 8000"
 echo "  2. For a public link without systemd:"
 echo "       ${SCRIPT_DIR}/public.sh"

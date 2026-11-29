@@ -47,3 +47,18 @@ def test_public_http_links_are_accepted(value: str) -> None:
 def test_local_or_unsupported_links_are_rejected(value: str) -> None:
     with pytest.raises(ValueError):
         _validate_url(value)
+
+
+def test_host_allowlist_limits_link_downloads(monkeypatch) -> None:
+    import webapp.server as server
+
+    monkeypatch.setattr(
+        server, "ALLOWED_URL_HOSTS", ("youtube.com", "youtu.be", "bandcamp.com")
+    )
+    assert server._validate_url(
+        "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+    ) == "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+    assert server._validate_url("https://youtu.be/dQw4w9WgXcQ")
+    assert server._validate_url("https://artist.bandcamp.com/track/song")
+    with pytest.raises(ValueError):
+        server._validate_url("https://example.com/song.mp3")

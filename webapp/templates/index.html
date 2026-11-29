@@ -19,9 +19,10 @@
         </svg>
         <span>tabula</span>
       </a>
-      <div class="topbar-meta" aria-label="Server status">
+      <div class="topbar-meta" aria-label="Server status" title="Server status and GPU load">
         <span id="server-dot" class="server-dot" data-state="{% if not (checkpoint_ready and vocab_ready) %}down{% elif client_local %}ok{% else %}public{% endif %}" aria-hidden="true"></span>
-        <span id="server-label">{% if not (checkpoint_ready and vocab_ready) %}unavailable{% elif client_local %}local server{% else %}public demo{% endif %}</span>
+        <span id="server-label">{% if not (checkpoint_ready and vocab_ready) %}unavailable{% else %}server live{% endif %}</span>
+        <span id="gpu-label" class="gpu-label" hidden></span>
       </div>
     </header>
 
@@ -142,14 +143,14 @@
               </div>
             </details>
 
-            <button type="submit" id="convert-button" class="button button-primary" disabled>
+            <button type="submit" id="convert-button" class="button button-primary" disabled title="Transcribe the recording and build the tab">
               <span class="button-spinner" aria-hidden="true"></span>
               <span id="convert-label">Make tab</span>
               <svg class="button-arrow" viewBox="0 0 20 20" aria-hidden="true">
                 <path d="M3 10h13M11 5l5 5-5 5"/>
               </svg>
             </button>
-            <button type="button" id="cancel-button" class="button button-quiet" disabled hidden>
+            <button type="button" id="cancel-button" class="button button-quiet" disabled hidden title="Stop this conversion">
               Cancel
             </button>
             <p id="form-status" class="form-status" role="status" aria-live="polite"></p>
@@ -215,16 +216,16 @@
           <div class="export-block">
             <h3>Take it with you</h3>
             <div class="export-links">
-              <a id="download-pdf" class="export-link export-link-strong" href="#" download>
+              <a id="download-pdf" class="export-link export-link-strong" href="#" download title="Printable PDF of the tab">
                 <span>PDF</span><span class="export-ext">.pdf</span>
               </a>
-              <a id="download-midi" class="export-link" href="#" download>MIDI</a>
-              <a id="download-tab" class="export-link" href="#" download>Text tab</a>
-              <a id="download-audio" class="export-link" href="#" download hidden>Recording</a>
+              <a id="download-midi" class="export-link" href="#" download title="MIDI with one track per string">MIDI</a>
+              <a id="download-tab" class="export-link" href="#" download title="Plain-text ASCII tab">Text tab</a>
+              <a id="download-audio" class="export-link" href="#" download hidden title="The original recording">Recording</a>
             </div>
-            <a id="download-report" class="export-link" href="#" download>Conversion report</a>
+            <a id="download-report" class="export-link" href="#" download title="Alignment and fingering statistics (JSON)">Conversion report</a>
             <p id="export-note" class="fine-print" hidden></p>
-            <button type="button" id="start-over-button" class="button button-quiet start-over">
+            <button type="button" id="start-over-button" class="button button-quiet start-over" title="Clear this take and start a new one">
               Start over
             </button>
           </div>
@@ -268,6 +269,8 @@
             <span class="working-note note-4"></span>
             <span class="working-note note-5"></span>
             <span class="working-note note-6"></span>
+            <span class="working-note note-7"></span>
+            <span class="working-note note-8"></span>
           </div>
           <h2>Reading the take.</h2>
           <p>Transcribing and validating note attacks, placing dead notes, choosing a capo, and writing the tab. This can take a minute on the first run.</p>
@@ -295,28 +298,28 @@
               </summary>
               <pre id="error-log"></pre>
             </details>
-            <button type="button" id="retry-button" class="button button-quiet">Try another take</button>
+            <button type="button" id="retry-button" class="button button-quiet" title="Go back and pick another recording">Try another take</button>
           </div>
         </div>
 
         <div id="score-view" class="score-view" hidden>
           <div class="score-toolbar">
             <div class="toolbar-nav">
-              <button type="button" id="prev-bar" class="toolbar-button" aria-label="Previous bar" disabled>
+              <button type="button" id="prev-bar" class="toolbar-button" aria-label="Previous bar" title="Previous bar" disabled>
                 <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M11 5l-5 5 5 5"/></svg>
               </button>
-              <button type="button" id="play-button" class="play-button" aria-label="Play" disabled>
+              <button type="button" id="play-button" class="play-button" aria-label="Play" title="Play / pause (Space)" disabled>
                 <svg id="play-icon" viewBox="0 0 22 22" aria-hidden="true"><path d="M7 4.8l11 6.2-11 6.2z"/></svg>
                 <svg id="pause-icon" viewBox="0 0 22 22" aria-hidden="true" hidden><path d="M7 5h3v12H7zM13 5h3v12h-3z"/></svg>
               </button>
-              <button type="button" id="next-bar" class="toolbar-button" aria-label="Next bar" disabled>
+              <button type="button" id="next-bar" class="toolbar-button" aria-label="Next bar" title="Next bar" disabled>
                 <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M9 5l5 5-5 5"/></svg>
               </button>
-              <button type="button" id="loop-button" class="toolbar-button toolbar-toggle" aria-label="Loop current bar" aria-pressed="false">
-                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h8M16 12v2a2 2 0 0 1-2 2H6"/><path d="M12 2l2 2-2 2M8 18l-2-2 2-2"/></svg>
+              <button type="button" id="follow-button" class="toolbar-button toolbar-toggle" aria-label="Auto-scroll" aria-pressed="true" title="Auto-scroll: keep the playing bar in view (F)">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3.2"/><path d="M10 2.5v3M10 14.5v3M2.5 10h3M14.5 10h3"/></svg>
               </button>
-              <button type="button" id="follow-button" class="toolbar-button toolbar-toggle" aria-label="Follow playhead" aria-pressed="true" title="Auto-scroll to the current measure while playing">
-                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M14 8l3 3-3 3M8 13h8M8 7h8"/></svg>
+              <button type="button" id="chord-button" class="toolbar-button toolbar-toggle" aria-label="Chord names" aria-pressed="true" title="Show chord names above each bar">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16V5l4 6 4-6v11"/><path d="M15 6v10M15 9h2.5a1.5 1.5 0 0 1 0 3H15"/></svg>
               </button>
               <button type="button" id="stave-button" class="toolbar-button toolbar-toggle" aria-label="Tab only" aria-pressed="false" title="Hide the notation staff and show tab only">
                 <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 8h14M3 11h14M3 14h14M3 17h14"/><path d="M7 5v12"/></svg>
@@ -324,27 +327,22 @@
             </div>
 
             <div class="toolbar-playback">
-              <label class="speed-label" for="speed-select">Speed</label>
-              <select id="speed-select" class="toolbar-select" aria-label="Playback speed">
-                <option value="0.5">0.5×</option>
-                <option value="0.75">0.75×</option>
-                <option value="1" selected>1×</option>
-                <option value="1.25">1.25×</option>
-                <option value="1.5">1.5×</option>
-              </select>
+              <div id="blend-wrap" class="blend-wrap" title="Mix the original recording with the MIDI render of the tab" hidden>
+                <span class="blend-end">Rec</span>
+                <input id="blend-slider" type="range" min="0" max="100" step="1" value="100" aria-label="Mix between the recording and the MIDI" title="Left: original recording. Right: MIDI render of the tab.">
+                <span class="blend-end">MIDI</span>
+                <span id="blend-readout" class="blend-readout">MIDI</span>
+              </div>
 
               <button type="button" id="mute-button" class="toolbar-button toolbar-toggle" aria-label="Mute" aria-pressed="false" title="Mute/unmute">
                 <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 8h3l4-3v10l-4-3H4z"/><path d="M14 8a3 3 0 0 1 0 4M16 6a6 6 0 0 1 0 8"/></svg>
               </button>
-              <div class="volume-wrap">
-                <input id="volume-slider" type="range" min="0" max="1" step="0.05" value="1" aria-label="Volume">
-              </div>
             </div>
 
             <div class="toolbar-seek">
               <label class="seek-wrap" for="seek">
                 <span class="sr-only">Playback position</span>
-                <input id="seek" type="range" min="0" max="1000" step="1" value="0">
+                <input id="seek" title="Seek" type="range" min="0" max="1000" step="1" value="0">
               </label>
               <div class="playback-time" aria-label="Playback time">
                 <span id="current-time">0:00</span>

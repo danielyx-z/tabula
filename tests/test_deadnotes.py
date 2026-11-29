@@ -179,8 +179,8 @@ def test_gp5_rounds_boundary_notes_without_duplicate_strings(
                 assert len(strings) == len(set(strings))
 
 
-def test_gp5_does_not_restrike_at_a_bar_line(tmp_path: Path) -> None:
-    """No ties and no invented attacks: the note simply ends at the bar."""
+def test_gp5_carries_a_bar_crossing_note_with_a_tie(tmp_path: Path) -> None:
+    """One attack, then a real tie across the bar line: never a second attack."""
     import guitarpro as gp
 
     written = _gp5_notes(
@@ -188,9 +188,12 @@ def test_gp5_does_not_restrike_at_a_bar_line(tmp_path: Path) -> None:
         [{"t": 3000, "dur": 2600, "pitch": 47, "s": 1, "f": 7}],
         "sustain",
     )
-    assert len(written) == 1, written
-    assert written[0].type == gp.NoteType.normal
-    assert written[0].realValue == 47
+    attacks = [n for n in written if n.type == gp.NoteType.normal]
+    ties = [n for n in written if n.type == gp.NoteType.tie]
+    assert len(attacks) == 1, written
+    assert attacks[0].realValue == 47
+    assert len(ties) == 1, written
+    assert ties[0].string == attacks[0].string
 
 
 def test_gp5_does_not_restrike_a_split_note(tmp_path: Path) -> None:

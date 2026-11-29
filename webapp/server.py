@@ -92,6 +92,15 @@ CONVERT_TIMEOUT = int(os.environ.get("TABULA_CONVERT_TIMEOUT", "900"))
 AUDIO_TIMEOUT = int(os.environ.get("TABULA_AUDIO_TIMEOUT", "180"))
 DOWNLOAD_TIMEOUT = int(os.environ.get("TABULA_DOWNLOAD_TIMEOUT", "300"))
 ALLOW_URLS = os.environ.get("TABULA_ALLOW_URLS", "1") != "0"
+# Optional comma-separated host allowlist for link downloads.  A public
+# deployment sets it to the media sites it wants to proxy so the server cannot
+# be used as a general-purpose fetcher (and so a public hostname cannot hide an
+# internal address).  Empty means any public http(s) host.
+ALLOWED_URL_HOSTS = tuple(
+    host.strip().lower().rstrip(".")
+    for host in os.environ.get("TABULA_URL_HOSTS", "").split(",")
+    if host.strip()
+)
 MUSCRIPTOR_MODEL = os.environ.get("TABULA_MUSCRIPTOR_MODEL") or default_model()
 MUSCRIPTOR_INSTRUMENTS = os.environ.get("TABULA_MUSCRIPTOR_INSTRUMENTS", "").strip()
 GUITAR_INSTRUMENTS = {
@@ -398,6 +407,48 @@ def index(request: Request):
     )
 
 
+_GPU_CACHE: dict = {"at": 0.0, "value": None}
+_GPU_LOCK = threading.Lock()
+
+
+def _read_gpu() -> dict | None:
+    """GPU utilisation from ``nvidia-smi`` (no Python dependency), cached 2 s."""
+    with _GPU_LOCK:
+        now = time.monotonic()
+        if now - _GPU_CACHE["at"] < 2.0:
+            return _GPU_CACHE["value"]
+        value = None
+        exe = shutil.which("nvidia-smi")
+        if exe:
+            try:
+                out = subprocess.run(
+                    [
+                        exe,
+                        "--query-gpu=utilization.gpu,memory.used,memory.total",
+                        "--format=csv,noheader,nounits",
+                    ],
+                    capture_output=True,
+                    text=True,
+                    timeout=3,
+                ).stdout.splitlines()
+                if out:
+                    util, used, total = (float(x) for x in out[0].split(","))
+                    value = {
+                        "util": int(round(util)),
+                        "mem_used_mb": int(used),
+                        "mem_total_mb": int(total),
+                    }
+            except (OSError, ValueError, subprocess.SubprocessError):
+                value = None
+        _GPU_CACHE.update(at=now, value=value)
+        return value
+
+
+@app.get("/api/gpu")
+def gpu_status():
+    return {"gpu": _read_gpu()}
+
+
 @app.get("/api/health")
 def health():
     return {
@@ -590,6 +641,16 @@ def _validate_url(raw: str) -> str:
             or address in tailnet
         ):
             raise ValueError("That link points to a local address.")
+    if ALLOWED_URL_HOSTS and not any(
+        host == allowed or host.endswith("." + allowed)
+        for allowed in ALLOWED_URL_HOSTS
+    ):
+        raise ValueError(
+            "That link's site is not supported. Paste a link from "
+            + ", ".join(ALLOWED_URL_HOSTS[:4])
+            + ("…" if len(ALLOWED_URL_HOSTS) > 4 else "")
+            + "."
+        )
     return value
 
 
@@ -1026,6 +1087,39 @@ def _midi2tab_argv(
     ]
 
 
+def _render_midi_audio(job_dir: Path, offset_sec: float) -> bool:
+    """Render the tab's MIDI to ``midi.wav`` on the recording's timeline.
+
+    ``offset_sec`` is the alignment's audio/MIDI offset (MIDI time = audio time
+    + offset), so the render is shifted by ``-offset`` samples and a note lands
+    exactly where the recording has it.  Returns False when it cannot render;
+    the player then falls back to the recording alone.
+    """
+    final_mid = job_dir / "out" / "tabula" / "final.mid"
+    if not final_mid.is_file():
+        final_mid = job_dir / "out" / "final.mid"
+    if not final_mid.is_file():
+        return False
+    target = job_dir / "midi.wav"
+    try:
+        import numpy as np
+        import soundfile as sf
+
+        render_midi_file_to_wav(final_mid, target)
+        audio, rate = sf.read(str(target), dtype="float32")
+        shift = int(round(-float(offset_sec) * rate))
+        if shift > 0:
+            pad = np.zeros((shift,) + audio.shape[1:], dtype=audio.dtype)
+            audio = np.concatenate([pad, audio], axis=0)
+        elif shift < 0:
+            audio = audio[-shift:]
+        sf.write(str(target), audio, rate, subtype="PCM_16")
+        return True
+    except Exception:  # noqa: BLE001 - the mixer is optional
+        target.unlink(missing_ok=True)
+        return False
+
+
 def _build_job_result(
     *,
     job_dir: Path,
@@ -1079,9 +1173,19 @@ def _build_job_result(
         "tab": f"{base}/final_tab.txt",
         "report": f"{base}/report.json",
     }
+    playback = None
     if audio_mode:
         urls["audio"] = f"{base}/source.wav"
-    return {
+        alignment = (pipeline or {}).get("alignment") or {}
+        offset = float(alignment.get("applied_offset_sec") or 0.0)
+        if _render_midi_audio(job_dir, offset):
+            urls["midi_audio"] = f"{base}/midi.wav"
+            playback = {
+                "audio": urls["audio"],
+                "midi": urls["midi_audio"],
+                "lead": float(exported.get("trimmed_lead_seconds") or 0.0),
+            }
+    result = {
         "id": job_id,
         "title": title,
         "capo": capo,
@@ -1090,6 +1194,18 @@ def _build_job_result(
         "summary": summary,
         "urls": urls,
     }
+    if playback:
+        result["playback"] = playback
+        try:
+            stored = json.loads((job_dir / "report.json").read_text(encoding="utf-8"))
+            stored["playback"] = playback
+            (job_dir / "report.json").write_text(
+                json.dumps(stored, indent=2, ensure_ascii=False) + "\n",
+                encoding="utf-8",
+            )
+        except (OSError, ValueError):
+            pass
+    return result
 
 
 def _convert_job(
@@ -1714,6 +1830,7 @@ _ALLOWED_FILES = {
     "report.json": (("report.json", "out/report.json"), "application/json"),
     "upload.mid": (("transcribed.mid", "transcribed.midi", "upload.mid"), "audio/midi"),
     "source.wav": (("source.wav",), "audio/wav"),
+    "midi.wav": (("midi.wav",), "audio/wav"),
     "progress.json": (("out/tabula/progress.json",), "application/json"),
     "provisional.gp5": (("out/provisional.gp5",), "application/x-guitar-pro"),
 }

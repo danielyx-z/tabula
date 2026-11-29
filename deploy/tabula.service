@@ -12,7 +12,10 @@ WorkingDirectory=/home/daniel/Projects/tabula
 
 Environment=PYTHONUNBUFFERED=1
 Environment=TABULA_PUBLIC=1
-Environment=TABULA_ALLOW_URLS=0
+Environment=TABULA_ALLOW_URLS=1
+# Only proxy the media sites the workbench advertises.  Without this the app
+# would fetch any public URL on behalf of any visitor.
+Environment=TABULA_URL_HOSTS=youtube.com,youtu.be,music.youtube.com,m.youtube.com,soundcloud.com,bandcamp.com,vimeo.com,dailymotion.com,tiktok.com,instagram.com,facebook.com
 Environment=TABULA_MAX_AUDIO_MB=20
 Environment=TABULA_JOBS_DIR=/var/lib/tabula/jobs
 

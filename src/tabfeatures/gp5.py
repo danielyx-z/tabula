@@ -15,6 +15,8 @@ from typing import Any, Iterable
 import guitarpro as gp
 import mido
 
+from .chords import chord_labels
+
 PPQ = 960
 GP_START = 960
 GRID_MAX = 120
@@ -460,8 +462,18 @@ def build_gp5(
         adjusted.append(record)
     records = adjusted
 
+    try:
+        chord_plan = chord_labels(
+            records,
+            [(lead_start + s, ln, n, d) for s, ln, n, d in plan],
+        )
+    except Exception:  # noqa: BLE001 - chord names are a nicety, never fatal
+        chord_plan = {}
+    chord_count = 0
+
     total_beats = 0
     total_notes = 0
+    total_ties = 0
     for number, (start, length, numerator, denominator) in enumerate(plan, 1):
         song.newMeasure()
         header = song.measureHeaders[-1]
@@ -591,10 +603,22 @@ def build_gp5(
                             continue
 
                         if is_tie:
-                            # One attack per MIDI note.  A continuation (the
-                            # note still sounding from an earlier beat or bar)
-                            # is never re-struck: a re-strike at a bar line is
-                            # a note the performance does not have.
+                            # One attack per MIDI note: a continuation is
+                            # never re-struck.  A note that rings across a bar
+                            # line is carried over with a real tie (no new
+                            # attack) so it keeps its length instead of being
+                            # cut at the bar.  Continuations inside a bar are
+                            # still left out.
+                            if before and part_start == 0:
+                                beat.notes.append(
+                                    gp.Note(
+                                        beat,
+                                        value=record["f"],
+                                        string=7 - record["s"],
+                                        type=gp.NoteType.tie,
+                                    )
+                                )
+                                total_ties += 1
                             continue
 
                         gp_note = gp.Note(
@@ -621,6 +645,31 @@ def build_gp5(
                 part_start += part_slots
 
         _rebuild_rests(voice, grid)
+
+        for offset, chord_name in chord_plan.get(number - 1, []):
+            tick = GP_START + start + offset
+            target = next(
+                (
+                    beat
+                    for beat in voice.beats
+                    if beat.start >= tick
+                    and beat.status == gp.BeatStatus.normal
+                    and beat.start < GP_START + start + length
+                ),
+                None,
+            )
+            if target is None:
+                continue
+            # A name-only chord: no fingering diagram, just the label.
+            target.effect.chord = gp.Chord(
+                length=6,
+                name=chord_name,
+                sharp=False,
+                add=False,
+                firstFret=0,
+                show=False,
+            )
+            chord_count += 1
 
         for slot, bpm in tempo_by_slot.items():
             tick = GP_START + start + slot * grid
@@ -652,6 +701,8 @@ def build_gp5(
         "beats": total_beats,
         "notes": total_notes,
         "dead_notes": dead_count,
+        "chords": chord_count,
+        "ties": total_ties,
         "overlap_trimmed": overlap_trimmed,
         "skipped": skipped,
         "capo": capo,
@@ -659,6 +710,7 @@ def build_gp5(
         "tempo": initial_tempo,
         "duration": round(_seconds_between(tempi, lead_start, end_tick), 3),
         "trimmed_lead_ticks": lead_start,
+        "trimmed_lead_seconds": round(_seconds_between(tempi, 0, lead_start), 4),
     }
 
 

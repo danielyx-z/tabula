@@ -1,4 +1,5 @@
 import * as AlphaTab from "/static/alphatab/alphaTab.min.mjs";
+import { Mixer } from "/static/mixer.js";
 
 (() => {
   "use strict";
@@ -54,12 +55,14 @@ import * as AlphaTab from "/static/alphatab/alphaTab.min.mjs";
   // Practice controls
   const prevBarButton = byId("prev-bar");
   const nextBarButton = byId("next-bar");
-  const loopButton = byId("loop-button");
+  const blendSlider = byId("blend-slider");
+  const blendWrap = byId("blend-wrap");
+  const blendReadout = byId("blend-readout");
   const followButton = byId("follow-button");
   const staveButton = byId("stave-button");
-  const speedSelect = byId("speed-select");
+  const chordButton = byId("chord-button");
+  const gpuLabel = byId("gpu-label");
   const muteButton = byId("mute-button");
-  const volumeSlider = byId("volume-slider");
 
   const sessionPanel = byId("session-panel");
   const takeTitleInput = byId("take-title");
@@ -119,6 +122,8 @@ import * as AlphaTab from "/static/alphatab/alphaTab.min.mjs";
   let serverReady = false;
   let abortController = null;
   let progressTimer = null;
+  let tabShown = false;
+  let progressMessage = "";
   let currentJobId = "";
   let queueWait = false;
   let pdfBusy = false;
@@ -146,8 +151,6 @@ import * as AlphaTab from "/static/alphatab/alphaTab.min.mjs";
 
   // Persisted practice preferences. The old volume key defaulted to 0 because
   // Number(null) is 0, which muted the synth on every first visit.
-  let playbackSpeed = Number(localStorage.getItem("tabula:playbackSpeed"));
-  if (!Number.isFinite(playbackSpeed) || playbackSpeed <= 0) playbackSpeed = 1;
   const storedVolume = localStorage.getItem("tabula:masterVolume.v2");
   let masterVolume = storedVolume === null ? 1 : Number(storedVolume);
   if (!Number.isFinite(masterVolume) || masterVolume < 0 || masterVolume > 1) {
@@ -155,8 +158,14 @@ import * as AlphaTab from "/static/alphatab/alphaTab.min.mjs";
   }
   let isMuted = localStorage.getItem("tabula:isMuted") === "1";
   let followEnabled = localStorage.getItem("tabula:followEnabled") !== "0"; // on by default
-  let loopEnabled = localStorage.getItem("tabula:loopEnabled") === "1";
+  const mixer = new Mixer();
+  window.tabulaMixer = mixer; // for debugging playback sync from the console
+  const storedBlend = localStorage.getItem("tabula:blend");
+  let blend = storedBlend === null ? 1 : Number(storedBlend);
+  if (!Number.isFinite(blend) || blend < 0 || blend > 1) blend = 1;
+  let positionTimer = null;
   let tabOnly = localStorage.getItem("tabula:tabOnly") !== "0";
+  let chordsOn = localStorage.getItem("tabula:chords") !== "0";
   let programmaticScrollUntil = 0;
 
   const MAX_RECENT = 5;
@@ -235,6 +244,8 @@ import * as AlphaTab from "/static/alphatab/alphaTab.min.mjs";
       progressTimer = null;
     }
     queueWait = false;
+    tabShown = false;
+    progressMessage = "";
     streamPreview.hidden = true;
     streamMeta.textContent = "";
     streamStatus.textContent = "Waiting for the transcription…";
@@ -272,19 +283,41 @@ import * as AlphaTab from "/static/alphatab/alphaTab.min.mjs";
     streamPreview.hidden = false;
     loadingState.classList.add("has-stream");
     if (tab.trim()) {
-      streamStatus.hidden = true;
-      streamTab.hidden = false;
-      streamTab.textContent = tab;
-      streamMeta.textContent = `${chunkText}${notes} notes · ${capoText}${payload.final ? " · final" : ""}`;
-      streamTab.scrollTop = streamTab.scrollHeight;
+      tabShown = true;
+      setIfChanged(streamStatus, "hidden", true);
+      setIfChanged(streamTab, "hidden", false);
+      if (streamTab.textContent !== tab) {
+        // Only follow the tail when the reader is already at the bottom.
+        const atEnd =
+          streamTab.scrollHeight - streamTab.scrollTop - streamTab.clientHeight < 24;
+        streamTab.textContent = tab;
+        if (atEnd) streamTab.scrollTop = streamTab.scrollHeight;
+      }
+      setIfChanged(
+        streamMeta,
+        "textContent",
+        `${chunkText}${notes} notes · ${capoText}${payload.final ? " · final" : ""}`
+      );
       if (payload.provisional) showProvisionalScore(payload);
-    } else {
-      streamTab.hidden = true;
-      streamTab.textContent = "";
-      streamStatus.hidden = false;
-      streamStatus.textContent = stageText || "Preparing the tab…";
-      streamMeta.textContent = payload.stage === "transcribe" ? "audio transcription" : "preparing";
+    } else if (!tabShown) {
+      // Once a tab has been drawn, an empty payload (a stage restarting) must
+      // not blank it again; that was the flicker.
+      progressMessage = stageText || progressMessage;
+      setIfChanged(streamTab, "hidden", true);
+      setIfChanged(streamStatus, "hidden", false);
+      setIfChanged(streamStatus, "textContent", progressMessage || "Preparing the tab…");
+      setIfChanged(
+        streamMeta,
+        "textContent",
+        payload.stage === "transcribe" ? "audio transcription" : "preparing"
+      );
     }
+  }
+
+  // Assigning an identical value still makes the browser re-layout and can
+  // reset selection/scroll, so skip no-op writes.
+  function setIfChanged(element, property, value) {
+    if (element[property] !== value) element[property] = value;
   }
 
   function startStreamProgress(jobId) {
@@ -353,12 +386,14 @@ import * as AlphaTab from "/static/alphatab/alphaTab.min.mjs";
   }
 
   function showStreamMessage(message) {
-    if (!message || !streamTab.hidden) return;
+    // The progress file owns the text once it has said anything; the job
+    // status message is only a fallback, otherwise the two alternate.
+    if (!message || tabShown || progressMessage) return;
     streamPreview.hidden = false;
     loadingState.classList.add("has-stream");
-    streamStatus.hidden = false;
-    streamStatus.textContent = message;
-    streamMeta.textContent = "working";
+    setIfChanged(streamStatus, "hidden", false);
+    setIfChanged(streamStatus, "textContent", message);
+    setIfChanged(streamMeta, "textContent", "working");
   }
 
   // POST /api/convert now queues the job and returns 202; the result arrives
@@ -615,14 +650,44 @@ import * as AlphaTab from "/static/alphatab/alphaTab.min.mjs";
   }
 
   function setServerState(ok) {
+    const wasDown = !serverReady;
     serverReady = Boolean(ok);
+    if (ok && wasDown && formStatus.textContent.startsWith("The server isn")) {
+      setStatus("");
+    }
     serverDot.dataset.state = ok ? (clientLocal ? "ok" : "public") : "down";
-    serverLabel.textContent = ok
-      ? (clientLocal ? "local server" : "public demo")
-      : "unavailable";
+    serverLabel.textContent = ok ? "server live" : "unavailable";
+    if (!ok && gpuLabel) gpuLabel.hidden = true;
     updateConvertAvailability();
     if (!ok) {
       setStatus("The server isn’t responding. Is the Tabula workbench running?");
+    }
+  }
+
+  const GPU_EMA_ALPHA = 0.3;
+  let gpuEma = null;
+
+  async function pollGpu() {
+    if (!gpuLabel) return;
+    try {
+      const response = await fetch("/api/gpu", { cache: "no-store" });
+      const data = response.ok ? await response.json() : null;
+      const gpu = data && data.gpu;
+      if (!gpu) {
+        gpuLabel.hidden = true;
+        gpuEma = null;
+        return;
+      }
+      // Exponential moving average: nvidia-smi samples jump around, and the
+      // pill should read as a trend, not noise.
+      gpuEma = gpuEma === null ? gpu.util : GPU_EMA_ALPHA * gpu.util + (1 - GPU_EMA_ALPHA) * gpuEma;
+      const shown = Math.round(gpuEma);
+      gpuLabel.hidden = false;
+      gpuLabel.textContent = `GPU ${shown}%`;
+      gpuLabel.title = `Smoothed GPU load (now ${gpu.util}%) · memory ${gpu.mem_used_mb} / ${gpu.mem_total_mb} MB`;
+      gpuLabel.dataset.load = shown >= 85 ? "high" : shown >= 50 ? "mid" : "low";
+    } catch (error) {
+      gpuLabel.hidden = true;
     }
   }
 
@@ -646,9 +711,7 @@ import * as AlphaTab from "/static/alphatab/alphaTab.min.mjs";
       seek.disabled = true;
       prevBarButton.disabled = true;
       nextBarButton.disabled = true;
-      speedSelect.disabled = true;
       muteButton.disabled = true;
-      volumeSlider.disabled = true;
       if (!scoreReady) {
         setPlayerStatus("");
       }
@@ -660,16 +723,14 @@ import * as AlphaTab from "/static/alphatab/alphaTab.min.mjs";
       seek.disabled = true;
       prevBarButton.disabled = true;
       nextBarButton.disabled = true;
-      speedSelect.disabled = true;
       muteButton.disabled = true;
-      volumeSlider.disabled = true;
       setPlayerStatus(audioProblem);
       return;
     }
 
     let playable = false;
     try {
-      playable = api.isReadyForPlayback === true;
+      playable = mixer.ready;
     } catch (error) {
       playable = false;
     }
@@ -678,9 +739,9 @@ import * as AlphaTab from "/static/alphatab/alphaTab.min.mjs";
     seek.disabled = !playable;
     prevBarButton.disabled = !playable || !bars.length;
     nextBarButton.disabled = !playable || !bars.length;
-    speedSelect.disabled = !playable;
+    blendSlider.disabled = !playable || !mixer.hasBoth;
+    blendWrap.hidden = !mixer.hasBoth;
     muteButton.disabled = !playable;
-    volumeSlider.disabled = !playable || isMuted;
 
     if (playable) {
       setPlayerStatus("");
@@ -691,26 +752,22 @@ import * as AlphaTab from "/static/alphatab/alphaTab.min.mjs";
     }
   }
 
-  function applyPlaybackSpeed() {
-    if (!api) return;
-    try {
-      api.player.playbackSpeed = playbackSpeed;
-    } catch (error) {
-      // Some builds clamp or ignore; keep the control responsive.
-    }
-    speedSelect.value = String(playbackSpeed);
-    try { localStorage.setItem("tabula:playbackSpeed", String(playbackSpeed)); } catch {}
+  // Playback is fixed at 1x: the recording and the MIDI render share one
+  // clock and stretching only one of them would pull them apart.
+  function applyPlaybackSpeed() {}
+
+  function applyBlend() {
+    const percent = Math.round(blend * 100);
+    mixer.setBlend(blend);
+    blendSlider.value = String(percent);
+    blendReadout.textContent =
+      percent === 100 ? "MIDI" : percent === 0 ? "Recording" : `${100 - percent}% / ${percent}%`;
+    try { localStorage.setItem("tabula:blend", String(blend)); } catch {}
   }
 
   function applyVolume() {
     if (!api) return;
-    try {
-      api.player.masterVolume = isMuted ? 0 : masterVolume;
-    } catch (error) {
-      // ignore a player that has not finished attaching yet
-    }
-    volumeSlider.disabled = !api.isReadyForPlayback || isMuted;
-    volumeSlider.value = String(isMuted ? 0 : masterVolume);
+    mixer.setVolume(isMuted ? 0 : masterVolume);
     muteButton.setAttribute("aria-pressed", isMuted ? "true" : "false");
     muteButton.classList.toggle("is-muted", isMuted);
     try {
@@ -774,6 +831,37 @@ import * as AlphaTab from "/static/alphatab/alphaTab.min.mjs";
     }
   }
 
+  function chordElements() {
+    // Dynamics stay hidden; chord names are the user's toggle.
+    const map = new Map();
+    if (NotationElement) {
+      map.set(NotationElement.EffectDynamics, false);
+      map.set(NotationElement.EffectChordNames, chordsOn);
+      // Name-only chords carry no fingering diagram.
+      if (NotationElement.ChordDiagrams !== undefined) {
+        map.set(NotationElement.ChordDiagrams, false);
+      }
+    }
+    return map;
+  }
+
+  function setChords(enabled) {
+    chordsOn = Boolean(enabled);
+    chordButton.setAttribute("aria-pressed", chordsOn ? "true" : "false");
+    chordButton.classList.toggle("is-on", chordsOn);
+    try {
+      localStorage.setItem("tabula:chords", chordsOn ? "1" : "0");
+    } catch {}
+    if (!api || !NotationElement) return;
+    try {
+      api.settings.notation.elements = chordElements();
+      api.updateSettings();
+      if (scoreReady) api.render();
+    } catch (error) {
+      // Picked up on the next load if the player is not ready yet.
+    }
+  }
+
   function setFollow(enabled) {
     followEnabled = enabled;
     followButton.setAttribute("aria-pressed", followEnabled ? "true" : "false");
@@ -781,19 +869,66 @@ import * as AlphaTab from "/static/alphatab/alphaTab.min.mjs";
     try { localStorage.setItem("tabula:followEnabled", followEnabled ? "1" : "0"); } catch {}
   }
 
-  function setLoop(enabled) {
-    loopEnabled = enabled;
-    loopButton.setAttribute("aria-pressed", loopEnabled ? "true" : "false");
-    loopButton.classList.toggle("is-on", loopEnabled);
-    try { localStorage.setItem("tabula:loopEnabled", loopEnabled ? "1" : "0"); } catch {}
-  }
-
   function setPlaying(playing) {
     isPlaying = Boolean(playing);
     playIcon.toggleAttribute("hidden", isPlaying);
     pauseIcon.toggleAttribute("hidden", !isPlaying);
     playButton.setAttribute("aria-label", isPlaying ? "Pause" : "Play");
+    playButton.title = isPlaying ? "Pause (Space)" : "Play (Space)";
     playButton.classList.toggle("is-playing", isPlaying);
+  }
+
+  function stopPositionTimer() {
+    if (positionTimer !== null) {
+      window.clearInterval(positionTimer);
+      positionTimer = null;
+    }
+  }
+
+  function reportPosition() {
+    const output = api && api.player && api.player.output;
+    if (output && typeof output.updatePosition === "function") {
+      output.updatePosition(mixer.positionMs());
+    }
+  }
+
+  function startPositionTimer() {
+    stopPositionTimer();
+    reportPosition();
+    // The clock is the AudioContext; this only tells alphaTab what it says.
+    positionTimer = window.setInterval(reportPosition, 40);
+  }
+
+  function attachMixer() {
+    const output = api && api.player && api.player.output;
+    if (!output) return;
+    output.handler = {
+      get backingTrackDuration() { return mixer.durationMs; },
+      get playbackRate() { return 1; },
+      set playbackRate(_value) {},
+      get masterVolume() { return mixer.volume; },
+      set masterVolume(value) { mixer.setVolume(value); },
+      seekTo(ms) {
+        mixer.seek(ms);
+        reportPosition();
+      },
+      play() {
+        mixer.play().then(startPositionTimer, () => {
+          setPlayerStatus("Playback could not start.");
+        });
+      },
+      pause() {
+        mixer.pause();
+        stopPositionTimer();
+        reportPosition();
+      },
+    };
+    mixer.onEnded = () => {
+      stopPositionTimer();
+      reportPosition();
+      try { api.stop(); } catch {}
+      setPlaying(false);
+    };
   }
 
   function initAlphaTab() {
@@ -817,14 +952,13 @@ import * as AlphaTab from "/static/alphatab/alphaTab.min.mjs";
       },
       // The score is for reading the tab: no dynamic (f, p, mf) markings.
       notation: {
-        elements: NotationElement
-          ? new Map([[NotationElement.EffectDynamics, false]])
-          : new Map(),
+        elements: chordElements(),
       },
       player: {
         enablePlayer: true,
-        playerMode: PlayerMode ? PlayerMode.EnabledSynthesizer : 2,
-        soundFont: "/static/alphatab/soundfont/sonivox.sf2",
+        // Audio comes from our own two-source mixer (one AudioContext clock);
+        // alphaTab only draws the cursor from the position we report.
+        playerMode: PlayerMode ? PlayerMode.EnabledExternalMedia : 4,
         scrollElement: alphaTabEl,
         scrollMode: ScrollMode ? ScrollMode.Off : 0,
         enableCursor: true,
@@ -835,6 +969,7 @@ import * as AlphaTab from "/static/alphatab/alphaTab.min.mjs";
     };
 
     api = new AlphaTab.AlphaTabApi(alphaTabEl, settings);
+    attachMixer();
 
     api.scoreLoaded.on((loadedScore) => {
       score = loadedScore;
@@ -883,19 +1018,6 @@ import * as AlphaTab from "/static/alphatab/alphaTab.min.mjs";
 
     api.playerFinished.on(() => {
       setPlaying(false);
-      if (loopEnabled && bars.length && currentBar >= 0) {
-        const bar = bars[currentBar];
-        const startTick = bar.start;
-        try {
-          api.tickPosition = startTick;
-          api.play();
-          setPlaying(true);
-        } catch {}
-        lastTick = startTick;
-        currentTimeEl.textContent = formatTime(
-          (startTick / Math.max(1, lastEndTick)) * lastEndTime
-        );
-      }
     });
 
     api.playerPositionChanged.on((args) => {
@@ -1021,7 +1143,8 @@ import * as AlphaTab from "/static/alphatab/alphaTab.min.mjs";
   function getRecent() {
     try {
       const parsed = JSON.parse(localStorage.getItem("tabula:recent") || "[]");
-      return Array.isArray(parsed) ? parsed : [];
+      // Takes saved before the mixer existed have no playback info.
+      return Array.isArray(parsed) ? parsed.filter((item) => item && item.playback) : [];
     } catch {
       return [];
     }
@@ -1062,6 +1185,26 @@ import * as AlphaTab from "/static/alphatab/alphaTab.min.mjs";
     });
   }
 
+  // Drop recent takes the server has already cleaned up.
+  async function pruneRecent() {
+    const entries = getRecent();
+    const alive = [];
+    for (const entry of entries) {
+      try {
+        const response = await fetch(`/api/jobs/${entry.id}/report.json`, {
+          cache: "no-store",
+        });
+        if (response.ok) alive.push(entry);
+      } catch {
+        alive.push(entry); // offline: keep it
+      }
+    }
+    if (alive.length !== entries.length) {
+      setRecent(alive);
+      renderRecent();
+    }
+  }
+
   function addRecent(entry) {
     const arr = getRecent().filter((item) => item.id !== entry.id);
     arr.unshift(entry);
@@ -1094,6 +1237,7 @@ import * as AlphaTab from "/static/alphatab/alphaTab.min.mjs";
         report: payload.urls.report,
         audio: payload.urls.audio,
       },
+      playback: payload.playback || null,
     };
   }
 
@@ -1120,6 +1264,7 @@ import * as AlphaTab from "/static/alphatab/alphaTab.min.mjs";
       title: entry.name,
       files: entry.files || {},
       urls: entry.urls,
+      playback: entry.playback || null,
       summary,
       elapsed: 0,
     };
@@ -1498,7 +1643,11 @@ import * as AlphaTab from "/static/alphatab/alphaTab.min.mjs";
       },
       summary: { exported: { duration: Number(progress.duration) || 0 } },
       elapsed: 0,
+      draft: true,
     };
+    // The recording is already on the server: start decoding it now so only
+    // the MIDI render is left to fetch when the take finishes.
+    mixer.preload(`/api/jobs/${currentJobId}/source.wav`);
     setState("score");
     loadScore(draft);
     setPlayerStatus("Draft tab — adding dead notes…");
@@ -1536,6 +1685,28 @@ import * as AlphaTab from "/static/alphatab/alphaTab.min.mjs";
     if (!api) {
       showError("The tab renderer is not ready.", "alphaTab has not initialized.");
       return;
+    }
+
+    mixer.stop();
+    stopPositionTimer();
+    const playback = payload.playback;
+    if (payload.draft) {
+      // Still converting: audio arrives with the finished take.
+    } else if (playback && playback.audio && playback.midi) {
+      mixer
+        .load(playback)
+        .then(() => {
+          applyBlend();
+          applyVolume();
+          updatePlayAvailability();
+        })
+        .catch((error) => {
+          audioProblem = "The audio for this take could not be loaded.";
+          updatePlayAvailability();
+        });
+    } else {
+      audioProblem = "This take has no audio to play. Convert it again.";
+      updatePlayAvailability();
     }
 
     let loaded = false;
@@ -1828,6 +1999,7 @@ import * as AlphaTab from "/static/alphatab/alphaTab.min.mjs";
       if (files.audio) {
         payload.urls.audio = `/api/jobs/${jobId}/source.wav`;
       }
+      payload.playback = report.playback || null;
 
       lastFileName = title;
       lastConverted = true;
@@ -1842,7 +2014,7 @@ import * as AlphaTab from "/static/alphatab/alphaTab.min.mjs";
       const seekParam = params.get("seek");
       if (playParam === "1") {
         const ready = window.setInterval(() => {
-          if (api && scoreReady && api.isReadyForPlayback) {
+          if (api && scoreReady && mixer.ready) {
             window.clearInterval(ready);
             if (seekParam) {
               const fraction = Math.max(0, Math.min(1, Number(seekParam)));
@@ -1879,7 +2051,7 @@ import * as AlphaTab from "/static/alphatab/alphaTab.min.mjs";
   audioClear.addEventListener("click", () => clearSlot("audio"));
 
   if (audioUrlInput) {
-    audioUrlInput.addEventListener("input", () => {
+    const onLinkChange = () => {
       if (busy) return;
       if (linkValue() && slots.audio.file) {
         resetSlot("audio");
@@ -1895,7 +2067,14 @@ import * as AlphaTab from "/static/alphatab/alphaTab.min.mjs";
       if (!scoreReady && !errorState.hidden) {
         setState("empty");
       }
-    });
+    };
+    // `input` alone misses some paths (context-menu paste, autofill, drag-drop
+    // text, mobile keyboards), which left the button greyed with a link in the box.
+    audioUrlInput.addEventListener("input", onLinkChange);
+    audioUrlInput.addEventListener("change", onLinkChange);
+    audioUrlInput.addEventListener("keyup", onLinkChange);
+    audioUrlInput.addEventListener("paste", () => window.setTimeout(onLinkChange, 0));
+    audioUrlInput.addEventListener("drop", () => window.setTimeout(onLinkChange, 0));
     audioUrlInput.addEventListener("keydown", (event) => {
       if (event.key === "Enter") {
         event.preventDefault();
@@ -1964,7 +2143,7 @@ import * as AlphaTab from "/static/alphatab/alphaTab.min.mjs";
     if (!api || !scoreReady) {
       return;
     }
-    if (!api.isReadyForPlayback) {
+    if (!mixer.ready) {
       setPlayerStatus("Preparing audio…");
       return;
     }
@@ -1989,9 +2168,9 @@ import * as AlphaTab from "/static/alphatab/alphaTab.min.mjs";
   prevBarButton.addEventListener("click", () => goToBar(-1));
   nextBarButton.addEventListener("click", () => goToBar(1));
 
-  loopButton.addEventListener("click", () => setLoop(!loopEnabled));
   followButton.addEventListener("click", () => setFollow(!followEnabled));
   staveButton.addEventListener("click", () => setTabOnly(!tabOnly));
+  chordButton.addEventListener("click", () => setChords(!chordsOn));
 
   // Manual scrolling takes priority over follow mode.  Without this, the next
   // bar boundary yanks the score back and the scrollbar appears to flicker.
@@ -2004,19 +2183,13 @@ import * as AlphaTab from "/static/alphatab/alphaTab.min.mjs";
     { passive: true },
   );
 
-  speedSelect.addEventListener("change", () => {
-    playbackSpeed = Number(speedSelect.value) || 1;
-    applyPlaybackSpeed();
+  blendSlider.addEventListener("input", () => {
+    blend = Math.max(0, Math.min(1, Number(blendSlider.value) / 100));
+    applyBlend();
   });
 
   muteButton.addEventListener("click", toggleMute);
 
-  volumeSlider.addEventListener("input", () => {
-    isMuted = false;
-    masterVolume = Number(volumeSlider.value);
-    applyVolume();
-    updatePlayAvailability();
-  });
 
   seek.addEventListener("input", () => {
     if (!api || !scoreReady || !lastEndTick) {
@@ -2075,18 +2248,6 @@ import * as AlphaTab from "/static/alphatab/alphaTab.min.mjs";
         event.preventDefault();
         seekBySeconds(4);
         break;
-      case "[":
-        event.preventDefault();
-        playbackSpeed = Math.max(0.5, playbackSpeed - 0.25);
-        speedSelect.value = String(playbackSpeed);
-        applyPlaybackSpeed();
-        break;
-      case "]":
-        event.preventDefault();
-        playbackSpeed = Math.min(2, playbackSpeed + 0.25);
-        speedSelect.value = String(playbackSpeed);
-        applyPlaybackSpeed();
-        break;
       case "m":
         event.preventDefault();
         muteButton.click();
@@ -2094,10 +2255,6 @@ import * as AlphaTab from "/static/alphatab/alphaTab.min.mjs";
       case "f":
         event.preventDefault();
         followButton.click();
-        break;
-      case "l":
-        event.preventDefault();
-        loopButton.click();
         break;
     }
   });
@@ -2239,11 +2396,25 @@ import * as AlphaTab from "/static/alphatab/alphaTab.min.mjs";
 
   setFollow(followEnabled);
   setTabOnly(tabOnly);
-  setLoop(loopEnabled);
+  setChords(chordsOn);
+  applyBlend();
   updatePdfAvailability();
   initAlphaTab();
   checkHealth();
+  // A single failed health check used to leave the button disabled until the
+  // page was reloaded.  Keep checking, quickly while down, slowly once up.
+  (function scheduleHealth() {
+    window.setTimeout(() => {
+      if (!busy) checkHealth();
+      scheduleHealth();
+    }, serverReady ? 30000 : 4000);
+  })();
+  pollGpu();
+  window.setInterval(() => {
+    if (!document.hidden) pollGpu();
+  }, 3000);
   renderRecent();
+  pruneRecent();
 
   const params = new URLSearchParams(location.search);
   const jobParam = params.get("job");

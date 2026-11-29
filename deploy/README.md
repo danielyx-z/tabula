@@ -77,8 +77,13 @@ It prints a random `https://<words>.trycloudflare.com` URL. The old `cloudflared
 ```bash
 TABULA_HOST=127.0.0.1
 TABULA_PUBLIC=1
-TABULA_ALLOW_URLS=0
+TABULA_ALLOW_URLS=1
+TABULA_URL_HOSTS=youtube.com,youtu.be,music.youtube.com,soundcloud.com,bandcamp.com
 TABULA_MAX_AUDIO_MB=20
 ```
+
+`TABULA_URL_HOSTS` is optional and comma-separated: when set, link downloads
+are limited to those hosts (and their subdomains). Leave it unset to accept
+any public http(s) link.
 
 The app reads the real client IP from `X-Forwarded-For` (trusted because Caddy is the only upstream and `trusted_proxies static 127.0.0.1/32` is set). Per-IP budgets work correctly through the tunnel.

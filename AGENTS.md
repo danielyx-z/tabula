@@ -358,15 +358,16 @@ is off by default; enable it only if memory becomes tight.
   expressive drifts (< 10 BPM from the last kept value) are dropped, so the
   score does not drift against itself. A note that starts in the last grid step
   of a bar and rings past it is notated on the bar line.
-- **No ties / leading-bar trim** — the GP5 writer never emits ties and never
-  re-strikes a note. Each MIDI note is one attack at its own tick; a note still
-  sounding when a bar line arrives simply ends there (a beat cannot cross a
-  measure). Re-striking it invents an attack the performance does not have —
-  on `clip_audio` that put a phantom chord at the top of bar 2. Bar-crossing
-  sustains need ties to be exact, which are deliberately not written. Leading
-  measures with no performance are dropped. Automatic H/P defaults to
-  confidence 0.85, gap 0.35 beats, interval 5 semitones and ring tolerance 40;
-  chord H/P remains off.
+- **Bar-line ties / leading-bar trim** — the GP5 writer never re-strikes a
+  note. Each MIDI note is one attack at its own tick. A note that rings across
+  a bar line used to be cut at the bar (a 360-tick note became 120), which read
+  as a short note where MuScriptor had a long one; it is now carried into the
+  next bar with a real `NoteType.tie` (an arc and a parenthesised fret, no new
+  attack). Only bar crossings get a tie; sustains inside a bar are still not
+  written. The earlier "phantom chord at the top of bar 2" was a re-struck
+  note, not a tie. Leading measures with no performance are dropped. Automatic
+  H/P defaults to confidence 0.85, gap 0.35 beats, interval 5 semitones and
+  ring tolerance 40; chord H/P remains off.
 - **GP5 notes at a bar line** — a note that rounds past the final slot of a
   measure used to vanish; it is now clamped into the last slot, and one that
   starts in the final grid step *and* rings past the bar is notated on the bar
