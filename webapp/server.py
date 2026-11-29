@@ -1111,7 +1111,34 @@ def _render_midi_audio(job_dir: Path, offset_sec: float) -> bool:
         import numpy as np
         import soundfile as sf
 
-        render_midi_file_to_wav(final_mid, target)
+        # Render a copy that plays like the tab: downstroked chords strummed
+        # low to high, dead notes as muted hits.  The downloadable MIDI is not
+        # touched.
+        import pretty_midi
+
+        from tabfeatures.performance import add_dead_notes, stagger_downstrokes
+
+        pm = pretty_midi.PrettyMIDI(str(final_mid))
+        out_dir = job_dir / "out"
+        try:
+            strums = json.loads((out_dir / "strums.json").read_text(encoding="utf-8"))
+            stagger_downstrokes(pm, strums)
+        except (OSError, ValueError):
+            pass
+        try:
+            dead = json.loads((out_dir / "dead_notes.json").read_text(encoding="utf-8"))
+            tab_report = json.loads(
+                (job_dir / "out" / "tabula" / "report.json").read_text(encoding="utf-8")
+            )
+            add_dead_notes(pm, dead, capo=int(tab_report.get("capo", 0) or 0))
+        except (OSError, ValueError):
+            pass
+        render_source = job_dir / "midi_render.mid"
+        pm.write(str(render_source))
+        try:
+            render_midi_file_to_wav(render_source, target)
+        finally:
+            render_source.unlink(missing_ok=True)
         audio, rate = sf.read(str(target), dtype="float32")
         shift = int(round(-float(offset_sec) * rate))
         if shift > 0:

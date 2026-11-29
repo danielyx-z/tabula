@@ -87,3 +87,28 @@ def test_repeated_pitch_on_a_string_keeps_its_length(tmp_path: Path) -> None:
     first, second = written
     assert second[1] - second[0] > 0.25  # the repeated note keeps its length
     assert first[1] <= second[0] + 1e-6  # and the first ends at its onset
+
+
+def test_downstroke_staggers_a_chord_low_to_high_and_keeps_the_rest() -> None:
+    import pretty_midi
+
+    from tabfeatures.performance import add_dead_notes, stagger_downstrokes
+
+    pm = pretty_midi.PrettyMIDI(initial_tempo=120)
+    inst = pretty_midi.Instrument(program=24)
+    pm.instruments.append(inst)
+    for pitch in (64, 43, 50, 59):           # a 4-note chord at 1.0 s
+        inst.notes.append(pretty_midi.Note(90, pitch, 1.0, 2.0))
+    inst.notes.append(pretty_midi.Note(90, 52, 3.0, 4.0))   # a lone note
+    tick = int(round(1.0 / (60.0 / 120.0) * 960))            # 1.0 s at 120 BPM
+    assert stagger_downstrokes(pm, [tick]) == 1
+    chord = sorted((n for n in inst.notes if n.start < 2.0), key=lambda n: n.start)
+    assert [n.pitch for n in chord] == [43, 50, 59, 64]       # bass string first
+    assert chord[0].start == pytest.approx(1.0)               # downstroke starts on time
+    assert all(b.start > a.start for a, b in zip(chord, chord[1:]))
+    assert chord[-1].start - chord[0].start <= 0.09 + 1e-6
+    assert [n.start for n in inst.notes if n.pitch == 52] == [3.0]
+
+    assert add_dead_notes(pm, [{"t": 960, "dur": 240, "s": 1}], capo=0) == 1
+    muted = pm.instruments[-1]
+    assert muted.program == 28 and muted.notes[0].pitch == 40

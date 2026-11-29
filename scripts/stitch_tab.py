@@ -548,6 +548,9 @@ def run_stage_stitch(args: argparse.Namespace, out: Path, grid_ticks: int) -> di
     tab_path.write_text(tab_text, encoding="utf-8")
 
     _write_json(out / "dead_notes.json", dead_notes)
+    # Chord onsets marked as downstrokes, so the player's MIDI audio can strum
+    # them (the tab arrow alone does not make a sound).
+    _write_json(out / "strums.json", sorted(int(tick) for tick in strokes))
     _write_json(out / "dead_decisions.json", classifier_decisions)
     _write_json(out / "hp_review.json", hp_review)
     _write_json(out / "non_note_review.json", non_note_review)

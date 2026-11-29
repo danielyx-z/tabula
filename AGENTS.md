@@ -375,6 +375,13 @@ is off by default; enable it only if memory becomes tight.
   1x. The recording is preloaded while the take converts. Tempo marks are
   hidden in the score (`NotationElement.EffectTempo`): the tempo map changes
   every few bars to stay on the recording and only drives timing.
+- **Player audio matches the tab** — the player's MIDI audio is a FluidSynth
+  render of a *copy* of `final.mid` (`tabfeatures/performance.py`): chords in
+  `out/strums.json` are strummed low string first, 22 ms apart (<= 90 ms
+  total), and `out/dead_notes.json` hits are added on the muted-guitar program.
+  This is done server-side, not with alphaTab's synth, because alphaTab's
+  clock is the score's tempo map (up to ~0.5 s off the recording) while the
+  FluidSynth render sits exactly on the recording's timeline for mixing.
 - **MIDI writer overlap** — `write_tab_midi` ends each note at the next
   same-pitch onset on its string track. A 20-tick overlap used to make a MIDI
   reader end the *second* note at the first note-off (15 ms notes).
