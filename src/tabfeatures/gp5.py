@@ -79,12 +79,14 @@ def read_timing(
         elif message.type == "time_signature":
             if message.numerator > 0 and message.denominator > 0:
                 signatures[scaled] = (message.numerator, message.denominator)
-    # Playback stays at one tempo: MuScriptor's expressive drifts are dropped
-    # so the score does not drift against itself.
+    # The score is played against the real recording, so its clock has to stay
+    # on the recording's.  Dropping drifts under 10 BPM made a 167 s take
+    # 176 s long in the score (the cursor ended 9 s behind the music); keeping
+    # every change of 2 BPM or more holds it within about half a second.
     retained: dict[int, float] = {}
     last_bpm: float | None = None
     for tick, bpm in sorted(tempi.items()):
-        if last_bpm is None or abs(float(bpm) - last_bpm) >= 10.0:
+        if last_bpm is None or abs(float(bpm) - last_bpm) >= 2.0:
             retained[int(tick)] = float(bpm)
             last_bpm = float(bpm)
     return retained, dict(sorted(signatures.items()))
@@ -365,10 +367,18 @@ def build_gp5(
     title: str = "Uploaded MIDI",
     dead_notes: Iterable[dict[str, Any]] | None = None,
     features: dict[tuple[int, int], dict[str, Any]] | None = None,
+    strokes: dict[int, str] | None = None,
 ) -> dict[str, Any]:
-    """Write a GP5 file and return a small summary."""
+    """Write a GP5 file and return a small summary.
+
+    ``strokes`` maps a chord's onset tick to ``"down"``; the chord's beat gets a
+    downstroke mark.
+    """
     capo = max(0, int(capo))
     features = features or {}
+    strokes = strokes or {}
+    stroke_count = 0
+    placed_strokes: set[int] = set()
 
     records: list[dict[str, Any]] = []
     skipped = 0
@@ -671,6 +681,36 @@ def build_gp5(
             )
             chord_count += 1
 
+        for stroke_tick, direction in strokes.items():
+            if direction != "down" or stroke_tick in placed_strokes:
+                continue
+            local = stroke_tick - lead_start - start
+            # A chord that starts within a grid step of the next bar line is
+            # moved onto it, so allow it to land in the following measure.
+            if not (-snap_grid <= local < length):
+                continue
+            wanted = GP_START + start + local
+            candidates = [
+                beat
+                for beat in voice.beats
+                if beat.status == gp.BeatStatus.normal and len(beat.notes) >= 2
+            ]
+            if not candidates:
+                continue
+            target = min(candidates, key=lambda beat: abs(beat.start - wanted))
+            if abs(target.start - wanted) > grid:
+                continue
+            placed_strokes.add(stroke_tick)
+            # PyGuitarPro and alphaTab read the two stroke bytes in opposite
+            # order, so what PyGuitarPro calls "up" is what alphaTab (the only
+            # renderer here) draws as a downstroke arrow.  Verified by
+            # rendering both directions.
+            target.effect.stroke = gp.BeatStroke(
+                direction=gp.BeatStrokeDirection.up,
+                value=gp.Duration.sixteenth,
+            )
+            stroke_count += 1
+
         for slot, bpm in tempo_by_slot.items():
             tick = GP_START + start + slot * grid
             beat = next(
@@ -703,6 +743,7 @@ def build_gp5(
         "dead_notes": dead_count,
         "chords": chord_count,
         "ties": total_ties,
+        "strokes": stroke_count,
         "overlap_trimmed": overlap_trimmed,
         "skipped": skipped,
         "capo": capo,

@@ -73,3 +73,18 @@ def test_unknown_job_is_404(job: tuple[Path, TestClient]) -> None:
     _, client = job
     assert client.patch("/api/jobs/" + "b" * 32 + "/title", json={"title": "x"}).status_code == 404
     assert client.patch("/api/jobs/not-a-job/title", json={"title": "x"}).status_code == 404
+
+
+def test_gp5_title_rewrite_survives_non_ascii_titles(tmp_path) -> None:
+    """A full-width bar in a title used to corrupt the GP5 on rename."""
+    import guitarpro
+
+    from webapp.server import _rewrite_gp5_title
+
+    job = tmp_path / "job"
+    (job / "out").mkdir(parents=True)
+    song = guitarpro.Song(title="x")
+    guitarpro.write(song, str(job / "out" / "song.gp5"), version=(5, 1, 0))
+    _rewrite_gp5_title(job, "Valentine ｜ Classical Fingerstyle")
+    reread = guitarpro.parse(str(job / "out" / "song.gp5"))
+    assert reread.title.startswith("Valentine")

@@ -240,8 +240,8 @@ def test_gp5_uses_thirty_seconds_only_to_keep_two_attacks(tmp_path: Path) -> Non
     assert ticks == [1200, 1320], ticks
 
 
-def test_gp5_plays_at_one_tempo(tmp_path: Path) -> None:
-    """MuScriptor's tempo drifts are dropped so the score stays flat."""
+def test_gp5_keeps_the_recordings_tempo_changes(tmp_path: Path) -> None:
+    """The score follows the recording's clock; sub-2 BPM wobble is dropped."""
     import mido
 
     from tabfeatures.gp5 import read_timing
@@ -250,7 +250,7 @@ def test_gp5_plays_at_one_tempo(tmp_path: Path) -> None:
     track = mido.MidiTrack()
     midi.tracks.append(track)
     previous = 0
-    for tick, bpm in ((0, 163), (960, 157), (1920, 167), (2880, 175)):
+    for tick, bpm in ((0, 163), (960, 162), (1920, 157), (2880, 175)):
         track.append(
             mido.MetaMessage(
                 "set_tempo",
@@ -264,8 +264,8 @@ def test_gp5_plays_at_one_tempo(tmp_path: Path) -> None:
     midi.save(str(timing))
 
     tempi, _signatures = read_timing(timing)
-    # 157 and 167 are within 10 BPM of 163 and are dropped; 175 is kept.
-    assert [round(v) for v in tempi.values()] == [163, 175]
+    # 162 is within 2 BPM of 163 and is dropped; 157 and 175 are kept.
+    assert [round(v) for v in tempi.values()] == [163, 157, 175]
 
 
 def test_gp5_trims_leading_empty_measures(tmp_path: Path) -> None:
@@ -431,3 +431,35 @@ def test_gp5_keeps_a_note_in_the_last_grid_slot(tmp_path: Path) -> None:
     assert attacks[0].value == 2
     assert attacks[0].realValue == 52
     assert attacks[0].beat.start - 960 == 3840
+
+
+def test_gp5_marks_a_downstroke_on_the_chord_beat(tmp_path: Path) -> None:
+    """A chord flagged as a downstroke gets a stroke mark; others do not."""
+    import guitarpro as gp
+    import mido
+    from tabfeatures.gp5 import build_gp5
+
+    notes = [
+        {"t": 0, "dur": 480, "pitch": 43, "s": 1, "f": 3},
+        {"t": 0, "dur": 480, "pitch": 50, "s": 3, "f": 0},
+        {"t": 0, "dur": 480, "pitch": 59, "s": 5, "f": 0},
+        {"t": 960, "dur": 480, "pitch": 43, "s": 1, "f": 3},
+        {"t": 960, "dur": 480, "pitch": 50, "s": 3, "f": 0},
+        {"t": 960, "dur": 480, "pitch": 59, "s": 5, "f": 0},
+    ]
+    midi = mido.MidiFile(ticks_per_beat=480)
+    midi.tracks.append(mido.MidiTrack())
+    midi_path = tmp_path / "timing.mid"
+    midi.save(str(midi_path))
+    out = tmp_path / "strokes.gp5"
+    info = build_gp5(notes, midi_path, out, strokes={0: "down"})
+    assert info["strokes"] == 1
+    song = gp.parse(str(out))
+    marked = [
+        beat
+        for measure in song.tracks[0].measures
+        for beat in measure.voices[0].beats
+        if beat.effect.stroke.direction != gp.BeatStrokeDirection.none
+    ]
+    assert len(marked) == 1
+    assert marked[0].start == 960  # GP5 starts its first measure at 960

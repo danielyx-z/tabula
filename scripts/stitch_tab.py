@@ -58,6 +58,7 @@ from tabfeatures.evidence import AudioAnalysis  # noqa: E402
 from tabfeatures.gp5 import build_gp5  # noqa: E402
 from tabfeatures.non_note import detect_non_notes  # noqa: E402
 from tabfeatures.overlay import empty_overlay  # noqa: E402
+from tabfeatures.strum import detect_strums  # noqa: E402
 from tabfeatures.ticks import tick_to_seconds  # noqa: E402
 
 
@@ -502,6 +503,36 @@ def run_stage_stitch(args: argparse.Namespace, out: Path, grid_ticks: int) -> di
     final_notes = [note for note in final_notes if not note.get("_drop")]
     final_notes = trim_notes_for_dead(final_notes, dead_notes)
 
+    # Downstrokes: a chord whose strings start in a low-to-high cascade in the
+    # recording.  MuScriptor puts a chord's notes on one instant, so this has to
+    # come from the audio.  Best effort; never blocks the take.
+    strokes: dict[int, str] = {}
+    strum_count = 0
+    if not args.no_strum:
+        try:
+            by_onset: dict[int, int] = {}
+            for note in final_notes:
+                by_onset[int(note["t"])] = by_onset.get(int(note["t"]), 0) + 1
+            chord_ticks = sorted(t for t, count in by_onset.items() if count >= 3)
+            if chord_ticks:
+                strum_pm, _ = read_midi_notes(timing_midi)
+                offset = float(alignment.get("applied_offset_sec", 0.0) or 0.0)
+                # MIDI time = audio time + offset (see align_events).
+                chords = [
+                    (tick_to_seconds(strum_pm, t) - offset, by_onset[t])
+                    for t in chord_ticks
+                ]
+                found = detect_strums(args.audio, chords)
+                strokes = {chord_ticks[i]: info["direction"] for i, info in found.items()}
+                strum_count = len(strokes)
+            print(
+                f"[stitch] strum detection: {strum_count} downstroke(s) in "
+                f"{len(chord_ticks)} chord(s)",
+                flush=True,
+            )
+        except Exception as exc:  # noqa: BLE001 - optional garnish
+            print(f"[stitch] strum detection skipped: {exc}", flush=True)
+
     slots_per_bar = max(1, int(round(PPQ * 4 / grid_ticks)))
     tab_text = render_tab_with_features(
         final_notes,
@@ -531,6 +562,7 @@ def run_stage_stitch(args: argparse.Namespace, out: Path, grid_ticks: int) -> di
             title=args.title,
             dead_notes=dead_notes,
             features=features,
+            strokes=strokes,
         )
 
     hp_applied = sum(
@@ -553,6 +585,7 @@ def run_stage_stitch(args: argparse.Namespace, out: Path, grid_ticks: int) -> di
         "overlay": str(overlay_path),
         "overlay_errors": overlay_errors,
         "alignment": alignment,
+        "strums": strum_count,
         "gp5_timing_midi": str(timing_midi),
         "gp5": gp5_info,
         "outputs": {
@@ -782,6 +815,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--allow-hp-in-chords",
         action="store_true",
         help="allow H/P inference at chord onsets (off by default)",
+    )
+    parser.add_argument(
+        "--no-strum",
+        action="store_true",
+        help="skip downstroke detection from the recording",
     )
     parser.add_argument(
         "--articulations",

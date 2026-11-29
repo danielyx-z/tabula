@@ -103,6 +103,25 @@ def write_tab_midi(
                 end=end_sec,
             )
         )
+    # A MIDI reader pairs note-offs with the *latest* open note-on of that
+    # pitch.  When a string repeats a pitch and the first note still rings a
+    # few ticks past the next onset (a 20-tick overlap is enough), the first
+    # note-off ends the *second* note: it came out 15 ms long.  End each note
+    # at the next same-pitch onset so every note-on has its own note-off.
+    for inst in pm.instruments:
+        by_pitch: dict[int, list] = defaultdict(list)
+        for note in inst.notes:
+            by_pitch[note.pitch].append(note)
+        drop: set[int] = set()
+        for same in by_pitch.values():
+            same.sort(key=lambda n: (n.start, n.end))
+            for prev, nxt in zip(same, same[1:]):
+                if nxt.start - prev.start < 0.002:
+                    drop.add(id(prev))  # same onset twice: keep the later one
+                elif prev.end > nxt.start - 0.0005:
+                    prev.end = max(prev.start + 0.001, nxt.start - 0.0005)
+        if drop:
+            inst.notes = [n for n in inst.notes if id(n) not in drop]
     pm.write(str(path))
 
 

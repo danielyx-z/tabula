@@ -1868,10 +1868,20 @@ def _rewrite_gp5_title(job_dir: Path, title: str) -> None:
             continue
         try:
             song = guitarpro.parse(str(gp5_path))
-            song.title = title
-            guitarpro.write(song, str(gp5_path), version=(5, 1, 0))
+            # GP5 strings are length-prefixed bytes: a non-ASCII title (such as
+            # the full-width bar in a YouTube title) corrupts the file, so the
+            # sheet gets an ASCII version while the take keeps its real name.
+            ascii_title = "".join(ch if 32 <= ord(ch) < 127 else " " for ch in title)
+            song.title = " ".join(ascii_title.split())[:80] or "Untitled"
+            candidate = gp5_path.with_name(gp5_path.name + ".tmp")
+            guitarpro.write(song, str(candidate), version=(5, 1, 0))
+            guitarpro.parse(str(candidate))  # only replace a file that reads back
+            candidate.replace(gp5_path)
         except Exception:  # noqa: BLE001 - cosmetic, never fatal
-            pass
+            try:
+                gp5_path.with_name(gp5_path.name + ".tmp").unlink(missing_ok=True)
+            except OSError:
+                pass
 
 
 @app.patch("/api/jobs/{job_id}/title")

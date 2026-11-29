@@ -349,15 +349,35 @@ is off by default; enable it only if memory becomes tight.
   defaults to 0.65 and is passed to `stitch_tab.py --dead-threshold`; set it
   empty to use the model's own threshold. The classifier itself is unchanged —
   the per-note scores are identical across builds.
-- **GP5 grid: 32nds, one flat tempo** — the grid is 120 ticks (a 32nd), so
+- **GP5 grid: 32nds, recording clock** — the grid is 120 ticks (a 32nd), so
   onsets follow the MIDI within a 32nd (median 20 ticks, max 100) instead of
   being dragged onto 16ths; nothing shorter than a 32nd is written.
   `_rebuild_rests` merges adjacent rest beats and splits them into plain
   values (no dots) so a hidden rest cannot leave a stray augmentation dot
-  behind. Playback stays at a single tempo: MuScriptor's
-  expressive drifts (< 10 BPM from the last kept value) are dropped, so the
-  score does not drift against itself. A note that starts in the last grid step
-  of a bar and rings past it is notated on the bar line.
+  behind. The score's tempo map keeps every change of >= 2 BPM from the last
+  kept value (it used to drop drifts under 10 BPM). The web player plays the
+  real recording and drives alphaTab's cursor 1:1 from the audio clock, so the
+  score has to stay on the recording's clock: with the old rule a 167 s take
+  was 176 s long and the cursor ended 9 s behind the music; now it is within
+  ~0.5 s. A note that starts in the last grid step of a bar and rings past it
+  is notated on the bar line.
+- **Player / mixer** — `webapp/static/mixer.js` plays `source.wav` and
+  `midi.wav` (FluidSynth render of `final.mid`, shifted by the alignment
+  offset) as two `AudioBufferSourceNode`s started with the same `when` on one
+  `AudioContext`, and reports the AudioContext time to alphaTab through its
+  external-media output (`PlayerMode.EnabledExternalMedia`). Speed is fixed at
+  1x. The recording is preloaded while the take converts.
+- **MIDI writer overlap** — `write_tab_midi` ends each note at the next
+  same-pitch onset on its string track. A 20-tick overlap used to make a MIDI
+  reader end the *second* note at the first note-off (15 ms notes).
+- **Strokes / chords** — `tabfeatures/strum.py` marks *downstrokes* only (a
+  low-to-high cascade in the recording's spectrum; MuScriptor puts a chord on
+  one instant so the MIDI has no cascade). Upstrokes cannot be separated from
+  block chords reliably, so they are not marked. alphaTab and PyGuitarPro read
+  the two stroke bytes in opposite order: write PyGuitarPro `up` to get
+  alphaTab's downstroke arrow. `tabfeatures/chords.py` writes name-only chord
+  labels per half bar. Renaming a take rewrites the GP5 title as ASCII (a
+  non-ASCII title corrupts the file).
 - **Bar-line ties / leading-bar trim** — the GP5 writer never re-strikes a
   note. Each MIDI note is one attack at its own tick. A note that rings across
   a bar line used to be cut at the bar (a 360-tick note became 120), which read
