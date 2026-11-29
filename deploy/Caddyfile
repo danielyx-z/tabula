@@ -73,13 +73,13 @@
 	# versioned by content in practice and safe to pin in the browser.
 	@immutable {
 		path /static/*
-		not path /static/app.js /static/label.js /static/style.css /static/label.css
+		not path /static/app.js /static/mixer.js /static/label.js /static/style.css /static/label.css
 	}
 	header @immutable Cache-Control "public, max-age=604800, immutable"
 
 	# Application code and HTML change on every deploy.  Revalidate so a
 	# refresh cannot run last week's JS against this week's API.
-	@mutable path / /label /static/app.js /static/label.js /static/style.css /static/label.css
+	@mutable path / /label /static/app.js /static/mixer.js /static/label.js /static/style.css /static/label.css
 	header @mutable Cache-Control "max-age=0, must-revalidate"
 
 	# Job progress is polled; never let a cache answer it.

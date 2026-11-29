@@ -1,5 +1,5 @@
 import * as AlphaTab from "/static/alphatab/alphaTab.min.mjs";
-import { Mixer } from "/static/mixer.js";
+import { Mixer } from "/static/mixer.js?v=3";
 
 (() => {
   "use strict";
@@ -1271,6 +1271,7 @@ import { Mixer } from "/static/mixer.js";
     lastFileName = entry.name;
     lastConverted = true;
     currentJobId = /^[0-9a-f]{32}$/.test(entry.id || "") ? entry.id : "";
+    if (currentJobId) setTakeUrl(currentJobId);
     populateSession(payload, entry.name);
     setState("score");
     loadScore(payload);
@@ -1732,6 +1733,7 @@ import { Mixer } from "/static/mixer.js";
     loadScore(payload);
     lastConverted = true;
     updateConvertAvailability();
+    if (/^[0-9a-f]{32}$/.test(payload.id || "")) setTakeUrl(payload.id);
 
     addRecent(recentFromPayload(
       payload,
@@ -1885,8 +1887,35 @@ import { Mixer } from "/static/mixer.js";
       });
   }
 
-  function startOver() {
+  // Each open take has its own address (?job=<id>), so refresh, back/forward
+  // and sharing the link all work.  Relative to the current path, so it is
+  // correct on a subdomain or behind a prefix.
+  function setTakeUrl(jobId, { replace = false } = {}) {
+    const wanted = jobId ? `${location.pathname}?job=${jobId}` : location.pathname;
+    const current = location.pathname + location.search;
+    if (current === wanted) return;
+    try {
+      history[replace ? "replaceState" : "pushState"]({ job: jobId || null }, "", wanted);
+    } catch {
+      // history unavailable (sandboxed frame): the take still works, just without a URL
+    }
+  }
+
+  window.addEventListener("popstate", () => {
     if (busy) return;
+    const params = new URLSearchParams(location.search);
+    const id = params.get("job");
+    if (id && /^[0-9a-f]{32}$/.test(id)) {
+      setState("loading");
+      loadJobFromUrl(id, params, { fromHistory: true });
+    } else {
+      startOver({ fromHistory: true });
+    }
+  });
+
+  function startOver({ fromHistory = false } = {}) {
+    if (busy) return;
+    if (!fromHistory) setTakeUrl(null);
     if (api) {
       try {
         api.stop();
@@ -1959,7 +1988,7 @@ import { Mixer } from "/static/mixer.js";
     return false;
   }
 
-  async function loadJobFromUrl(jobParam, params) {
+  async function loadJobFromUrl(jobParam, params, { fromHistory = false } = {}) {
     const jobId = jobParam;
     try {
       const reportRes = await fetch(`/api/jobs/${jobId}/report.json`, {
@@ -2009,6 +2038,7 @@ import { Mixer } from "/static/mixer.js";
       loadScore(payload);
       updateConvertAvailability();
       addRecent(recentFromPayload(payload, jobId, title));
+      document.title = `${title} — Tabula`;
 
       const playParam = params.get("play");
       const seekParam = params.get("seek");
@@ -2031,8 +2061,9 @@ import { Mixer } from "/static/mixer.js";
         }, 200);
       }
     } catch (error) {
+      setTakeUrl(null, { replace: true });
       showError(
-        "That take could not be loaded.",
+        "That take could not be loaded. It may have expired (takes are kept for a day).",
         error && error.message ? error.message : String(error)
       );
     }
