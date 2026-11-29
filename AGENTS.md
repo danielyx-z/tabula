@@ -187,9 +187,13 @@ is off by default; enable it only if memory becomes tight.
 - `src/tabfeatures/deadnotes/` — MIDI-anchored features and a three-class
   XGBoost model (`pitched` / `dead` / `noise`). It runs after `midi2tab`; dead
   notes go to `dead_notes.json` for `tabfeatures/gp5.py`. Noise notes are
-  *flagged* but kept in the tab by default (`stitch_tab.py --drop-noise` opts
-  in to removing them): a 0.91 "noise" score deleted a real note from a
-  Valentine take. `raw.mid` is untouched.
+  removed when `stitch_tab.py --drop-noise` is passed (the web app passes it;
+  `TABULA_DROP_NOISE=0` keeps them). The shipped model was retrained on all
+  nine reviewed sessions including Valentine (noise 0.8 / dead 0.9; the
+  previous 0.3 noise cutoff deleted a real note at 0.91). Held out, the
+  pre-Valentine model called 5 of 697 real Valentine notes noise and missed 12
+  of 53 real noise notes, so keep labelling and retraining. The previous
+  model is in `data/models/dead_notes_prev_20261107`. `raw.mid` is untouched.
 - `webapp/templates/label.html`, `webapp/static/label.js` — piano-roll
   labeller; pitched is default, switch between dead/noise/ignore, click/box-select
   marks the active class. `ignore` stays pitched in the output but is excluded
@@ -368,7 +372,9 @@ is off by default; enable it only if memory becomes tight.
   offset) as two `AudioBufferSourceNode`s started with the same `when` on one
   `AudioContext`, and reports the AudioContext time to alphaTab through its
   external-media output (`PlayerMode.EnabledExternalMedia`). Speed is fixed at
-  1x. The recording is preloaded while the take converts.
+  1x. The recording is preloaded while the take converts. Tempo marks are
+  hidden in the score (`NotationElement.EffectTempo`): the tempo map changes
+  every few bars to stay on the recording and only drives timing.
 - **MIDI writer overlap** — `write_tab_midi` ends each note at the next
   same-pitch onset on its string track. A 20-tick overlap used to make a MIDI
   reader end the *second* note at the first note-off (15 ms notes).

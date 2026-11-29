@@ -837,6 +837,12 @@ import { Mixer } from "/static/mixer.js?v=3";
     if (NotationElement) {
       map.set(NotationElement.EffectDynamics, false);
       map.set(NotationElement.EffectChordNames, chordsOn);
+      // The score follows the recording's tempo map so the cursor stays on the
+      // music; it changes every few bars, and a tempo mark at each change is
+      // noise in a tab.  The map still drives timing, only the labels go.
+      if (NotationElement.EffectTempo !== undefined) {
+        map.set(NotationElement.EffectTempo, false);
+      }
       // Name-only chords carry no fingering diagram.
       if (NotationElement.ChordDiagrams !== undefined) {
         map.set(NotationElement.ChordDiagrams, false);

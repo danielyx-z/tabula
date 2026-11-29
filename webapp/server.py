@@ -92,6 +92,10 @@ CONVERT_TIMEOUT = int(os.environ.get("TABULA_CONVERT_TIMEOUT", "900"))
 AUDIO_TIMEOUT = int(os.environ.get("TABULA_AUDIO_TIMEOUT", "180"))
 DOWNLOAD_TIMEOUT = int(os.environ.get("TABULA_DOWNLOAD_TIMEOUT", "300"))
 ALLOW_URLS = os.environ.get("TABULA_ALLOW_URLS", "1") != "0"
+# Remove notes the dead-note classifier calls noise (hallucinated tails, taps).
+# On by default; the model was retrained with the Valentine labels.  Set
+# TABULA_DROP_NOISE=0 to keep every note MuScriptor heard.
+DROP_NOISE = os.environ.get("TABULA_DROP_NOISE", "1") != "0"
 # Optional comma-separated host allowlist for link downloads.  A public
 # deployment sets it to the media sites it wants to proxy so the server cannot
 # be used as a general-purpose fetcher (and so a public hostname cannot hide an
@@ -1063,6 +1067,8 @@ def _stitch_argv(
         argv += ["--title", title, "--capo", capo]
     elif stage == "stitch":
         argv += ["--title", title, "--width", "120", "--capo", capo]
+        if DROP_NOISE:
+            argv.append("--drop-noise")
         if dead_threshold is None:
             dead_threshold = DEAD_THRESHOLD
         if dead_threshold:
