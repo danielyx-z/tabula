@@ -186,8 +186,10 @@ is off by default; enable it only if memory becomes tight.
   reviewed flag, JSONL export.
 - `src/tabfeatures/deadnotes/` — MIDI-anchored features and a three-class
   XGBoost model (`pitched` / `dead` / `noise`). It runs after `midi2tab`; dead
-  notes go to `dead_notes.json` for `tabfeatures/gp5.py`, noise notes are
-  dropped from the tab. `raw.mid` is untouched.
+  notes go to `dead_notes.json` for `tabfeatures/gp5.py`. Noise notes are
+  *flagged* but kept in the tab by default (`stitch_tab.py --drop-noise` opts
+  in to removing them): a 0.91 "noise" score deleted a real note from a
+  Valentine take. `raw.mid` is untouched.
 - `webapp/templates/label.html`, `webapp/static/label.js` — piano-roll
   labeller; pitched is default, switch between dead/noise/ignore, click/box-select
   marks the active class. `ignore` stays pitched in the output but is excluded

@@ -106,13 +106,26 @@ def test_apply_predictions_relabels_one_chord_member() -> None:
     assert all(item["matched"] for item in decisions)
 
 
-def test_apply_predictions_drops_noise_without_dead_note() -> None:
+def test_apply_predictions_keeps_noise_notes_by_default() -> None:
+    final_notes = [{"t": 0, "dur": 240, "pitch": 55, "s": 3, "f": 5}]
+    input_notes = [{"note_id": "g000000:n0", "tick": 0, "pitch": 55}]
+    predictions = [{"note_id": "g000000:n0", "score": 0.9, "label": "noise"}]
+    result, dead, _decisions, stats = apply_predictions(
+        final_notes, predictions, input_notes
+    )
+    assert not result[0].get("_drop")
+    assert dead == []
+    assert stats["noise"] == 1
+
+
+def test_apply_predictions_drops_noise_when_asked() -> None:
     final_notes = [{"t": 0, "dur": 240, "pitch": 55, "s": 3, "f": 5}]
     input_notes = [{"note_id": "g000000:n0", "tick": 0, "pitch": 55}]
     result, dead, _decisions, stats = apply_predictions(
         final_notes,
         [{"note_id": "g000000:n0", "score": 0.9, "label": "noise"}],
         input_notes,
+        drop_noise=True,
     )
     assert result[0].get("_drop") is True
     assert dead == []

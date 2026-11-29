@@ -422,6 +422,7 @@ def run_stage_stitch(args: argparse.Namespace, out: Path, grid_ticks: int) -> di
                 midi_path=args.midi,
                 model=dead_model,
                 threshold=args.dead_threshold,
+                drop_noise=args.drop_noise,
             )
         )
         _write_json(out / "dead_decisions.json", classifier_decisions)
@@ -702,6 +703,14 @@ def build_parser() -> argparse.ArgumentParser:
         type=float,
         default=None,
         help="override the dead-note classifier threshold",
+    )
+    parser.add_argument(
+        "--drop-noise",
+        action="store_true",
+        help=(
+            "remove notes the classifier calls noise (off by default: a note "
+            "MuScriptor heard stays in the tab)"
+        ),
     )
     parser.add_argument(
         "--audio-extra-dead",

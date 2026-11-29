@@ -66,7 +66,8 @@ export class Mixer {
     this._ensureContext();
     this._cache = this._cache || new Map();
     if (!this._cache.has(url)) {
-      const pending = fetch(url)
+      // Revalidate: a regenerated take must not play a stale cached render.
+      const pending = fetch(url, { cache: "no-cache" })
         .then((response) => {
           if (!response.ok) throw new Error(`${url} returned HTTP ${response.status}`);
           return response.arrayBuffer();

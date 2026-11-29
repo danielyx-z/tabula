@@ -68,8 +68,16 @@ def apply_predictions(
     input_notes: list[dict[str, Any]],
     *,
     max_tick_distance: int = 60,
+    drop_noise: bool = False,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]], dict[str, Any]]:
-    """Relabel dead predictions in place on a copy of ``final_notes``."""
+    """Relabel dead predictions in place on a copy of ``final_notes``.
+
+    A note classified as noise is *flagged* (counted in the stats and kept in
+    the decisions) but stays in the tab unless ``drop_noise`` is set: the model
+    is confident about real notes it has never seen (a 0.91 "noise" score
+    removed a genuine note from a Valentine take), and a note MuScriptor heard
+    is worth keeping unless the user opts in to the cleanup.
+    """
     result = [dict(note) for note in final_notes]
     mapping = _match_input_to_final(
         input_notes, result, max_tick_distance=max_tick_distance
@@ -101,13 +109,16 @@ def apply_predictions(
         label = str(prediction.get("label") or "")
         if label not in {"dead", "noise"}:
             continue
+        if label == "noise":
+            noise_count += 1
+            if not drop_noise:
+                continue
         key = _key(final_note)
         if key in already_dead:
             continue
         final_note["_drop"] = True
         already_dead.add(key)
         if label == "noise":
-            noise_count += 1
             continue
         dead_notes.append(
             {
@@ -145,6 +156,7 @@ def apply_dead_classifier(
     model: DeadNoteModel,
     threshold: float | None = None,
     config: FeatureConfig | None = None,
+    drop_noise: bool = False,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]], dict[str, Any]]:
     """Run the model on a MIDI file and relabel its matching final notes."""
     groups_payload = load_note_groups(
@@ -169,6 +181,7 @@ def apply_dead_classifier(
         final_notes,
         predictions,
         input_notes,
+        drop_noise=drop_noise,
     )
     stats.update(
         {
