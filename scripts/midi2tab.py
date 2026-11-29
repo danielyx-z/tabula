@@ -46,8 +46,8 @@ from model.decode import constrained_beam_search  # noqa: E402
 from core.fretboard import STANDARD, positions  # noqa: E402
 from core.quantise import quantise_notes, ticks_to_seconds  # noqa: E402
 from tablature.metrics import compute_difficulty, compute_rhythm_metrics  # noqa: E402
-from corpus.parse.midi import parse_midi  # noqa: E402
-from tablature.playability import SOFT_FRET, playability_pass  # noqa: E402
+from corpus.parse.midi import parse_midi, measure_spans  # noqa: E402
+from tablature.playability import SOFT_FRET, fret_span, playability_pass  # noqa: E402
 from tablature.postproc import DecodedNote  # noqa: E402
 from tablature.render import render_tab  # noqa: E402
 from tablature.stream import decode_tab_stream  # noqa: E402
@@ -312,7 +312,7 @@ def compare(input_notes, raw) -> dict:
     }
 
 
-def _capo_key(final: list[dict], stats: dict) -> tuple:
+def _capo_key(final: list[dict], stats: dict, max_span: int = 3) -> tuple:
     """Lexicographic playability key for one capo (lower is better)."""
     frets = [n["f"] for n in final]
     if not frets:
@@ -320,7 +320,7 @@ def _capo_key(final: list[dict], stats: dict) -> tuple:
     by_t: dict[int, list[int]] = defaultdict(list)
     for n in final:
         by_t[n["t"]].append(n["f"])
-    span = max((max(v) - min(v) for v in by_t.values()), default=0)
+    span = max((fret_span(v) for v in by_t.values()), default=0)
     dropped = len(stats.get("dropped_chord_tones", [])) + stats.get(
         "dropped_impossible", 0
     )
@@ -330,7 +330,7 @@ def _capo_key(final: list[dict], stats: dict) -> tuple:
         dropped,                                   # avoid drops unless they help
         sum(1 for f in frets if f != 0),           # prefer open strings
         sum(frets),                                # lower overall position
-        max(0, span - 4),                          # residual span violation
+        max(0, span - max_span),                   # residual span violation
     )
 
 
@@ -406,6 +406,15 @@ def main() -> int:
         help="softly avoid capo-relative frets above this (default: 6)",
     )
     ap.add_argument(
+        "--max-span",
+        type=int,
+        default=3,
+        help=(
+            "maximum fret distance between the lowest and highest fretted "
+            "note of one chord (default: 3)"
+        ),
+    )
+    ap.add_argument(
         "--capo",
         default="auto",
         help="capo selection: auto, off, or a fixed 0-6 (default: auto)",
@@ -453,6 +462,13 @@ def main() -> int:
 
     # Quantise input to training grid so the model sees familiar timings.
     notes = quantise_notes(notes)
+
+    # Keep the source tempo/time-signature map; measure boundaries are used by
+    # the bar-level fingering optimiser, and the same PrettyMIDI object is
+    # reused when writing output MIDI.
+    source_pm = pretty_midi.PrettyMIDI(str(args.input))
+    end_tick = max((n.t + n.dur for n in notes), default=0)
+    measures = measure_spans(source_pm, end_tick)
 
     progress_path = Path(args.progress_file) if args.progress_file else None
     preview_capo = 0
@@ -548,10 +564,12 @@ def main() -> int:
         final_c, stats_c = playability_pass(
             seed,
             max_fret=args.max_fret,
+            max_span=args.max_span,
             capo=c,
             allow_drop=not args.no_drop_chord_tones,
+            measures=measures,
         )
-        key = _capo_key(final_c, stats_c)
+        key = _capo_key(final_c, stats_c, max_span=args.max_span)
         capo_trials.append(_capo_trial(c, final_c, stats_c, key))
         if best is None or key < best[0]:
             best = (key, c, final_c, stats_c)
@@ -563,8 +581,7 @@ def main() -> int:
     out.mkdir(parents=True, exist_ok=True)
 
     # Preserve the input file's tempo map so output timing matches the source.
-    _pm_in = pretty_midi.PrettyMIDI(str(args.input))
-    _tc_in = _pm_in.get_tempo_changes()
+    _tc_in = source_pm.get_tempo_changes()
     tempo_changes = list(zip(_tc_in[0].tolist(), _tc_in[1].tolist())) if _tc_in[1].size else None
 
     in_dicts = [{"t": n.t, "dur": n.dur, "pitch": n.pitch, "s": n.s, "f": n.f} for n in notes]
@@ -622,6 +639,7 @@ def main() -> int:
         "beam": args.beam,
         "pitch_constraint": bool(args.pitch_constraint),
         "max_fret": args.max_fret,
+        "max_span": args.max_span,
         "soft_fret": SOFT_FRET,
         "fret_penalty": args.fret_penalty,
         "capo": capo,

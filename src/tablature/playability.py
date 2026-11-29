@@ -16,14 +16,28 @@ Frets in this module are *capo-relative*: the sounding pitch is
 from __future__ import annotations
 
 from collections import Counter, defaultdict
+import bisect
 import itertools
 
 from core.fretboard import STANDARD, positions
 from .postproc import DecodedNote, repair_overlaps
+from .shapes import Shape, choose_shapes
 
 # Soft ceiling for tab numbers.  Frets above this are used only when a pitch
 # has no lower position (e.g. the very top of the neck).
 SOFT_FRET = 6
+
+# Open strings do not need a finger, so they do not count towards the hand
+# span.  A chord with notes at frets 2 and 6 is a four-fret stretch, not six.
+DEFAULT_MAX_SPAN = 3
+
+
+def fret_span(frets) -> int:
+    """Fret distance between the lowest and highest *fretted* note."""
+    stopped = [int(f) for f in frets if int(f) > 0]
+    if len(stopped) < 2:
+        return 0
+    return max(stopped) - min(stopped)
 
 # Chord-tone dropping policy: only consider it when the best full voicing
 # reaches DROP_TRIGGER, accept only if the reduced voicing is at most DROP_MAX
@@ -47,7 +61,7 @@ def _onset_key(combo, predicted, high_fret: int = SOFT_FRET):
         sum(1 for f in frets if f > high_fret),
         sum(1 for f in frets if f != 0),
         sum(frets),
-        max(frets) - min(frets),
+        fret_span(frets),
         sum(0 if c == p else 1 for c, p in zip(combo, predicted)),
     )
 
@@ -56,7 +70,7 @@ def _span_key(combo, predicted, high_fret: int = SOFT_FRET):
     """Key for the span repair: fix the span first, then the same preferences."""
     frets = [f for _, f in combo]
     return (
-        max(frets) - min(frets),
+        fret_span(frets),
         max(frets),
         sum(1 for f in frets if f > high_fret),
         sum(1 for f in frets if f != 0),
@@ -70,7 +84,7 @@ def _compact_key(combo, predicted):
     frets = [f for _, f in combo]
     return (
         max(frets),
-        max(frets) - min(frets),
+        fret_span(frets),
         sum(1 for f in frets if f != 0),
         sum(frets),
         sum(0 if c == p else 1 for c, p in zip(combo, predicted)),
@@ -109,6 +123,7 @@ def _best_assignment(
     high_fret: int = SOFT_FRET,
     cap: bool = True,
     span_first: bool = False,
+    max_span: int | None = DEFAULT_MAX_SPAN,
 ):
     """Best unique-string assignment for one onset, or ``(None, None)``."""
     cand_lists = _candidate_lists(notes, idxs, tuning, frets, capo, max_fret, cap)
@@ -122,6 +137,8 @@ def _best_assignment(
         strings = [c[0] for c in combo]
         if len(set(strings)) != len(strings):
             continue
+        if max_span is not None and fret_span(f for _, f in combo) > max_span:
+            continue
         key = key_fn(combo, predicted, high_fret)
         if best_key is None or key < best_key:
             best_key = key
@@ -131,7 +148,7 @@ def _best_assignment(
 
 def fix_chord_spans(
     notes: list[DecodedNote],
-    max_span: int = 4,
+    max_span: int = DEFAULT_MAX_SPAN,
     tuning: tuple[int, ...] = STANDARD,
     frets: int = 24,
     max_fret: int | None = None,
@@ -157,7 +174,7 @@ def fix_chord_spans(
         if len(idxs) < 2:
             continue
         ordered = sorted(notes[i].f for i in idxs)
-        if ordered[-1] - ordered[0] <= max_span:
+        if fret_span(ordered) <= max_span:
             continue
 
         center = ordered[len(ordered) // 2]
@@ -167,7 +184,7 @@ def fix_chord_spans(
             cands = [
                 (s, f)
                 for s, f in positions(n.pitch, tuning, frets, capo)
-                if abs(f - center) <= max_span
+                if (f == 0 or abs(f - center) <= max_span)
                 and (max_fret is None or f <= max_fret)
             ]
             # Keep the current position as a fallback so a note that cannot
@@ -181,6 +198,8 @@ def fix_chord_spans(
         for combo in itertools.product(*cand_lists):
             strings = [c[0] for c in combo]
             if len(set(strings)) != len(strings):
+                continue
+            if fret_span(f for _, f in combo) > max_span:
                 continue
             key = _span_key(combo, predicted)
             if best_key is None or key < best_key:
@@ -213,6 +232,201 @@ def fix_chord_spans(
             if (n.s, n.f) != (s, f):
                 n.s, n.f = s, f
                 moved += 1
+
+    return notes, moved
+
+
+# ---------------------------------------------------------------------------
+# Measure-aware fingering
+# ---------------------------------------------------------------------------
+
+# Candidate voicings kept per onset, and partial paths kept in the beam.  The
+# onset list is tiny (at most six notes) so this is cheap; the beam is what
+# makes "don't move the hand unless you have to" a global choice within a bar.
+_MAX_VOICINGS = 40
+_BEAM_WIDTH = 8
+
+
+def _voicing_cost(combo, predicted) -> float:
+    frets = [f for _, f in combo]
+    return (
+        1.00 * max(frets)
+        + 0.50 * sum(1 for f in frets if f > SOFT_FRET)
+        + 0.12 * sum(1 for f in frets if f != 0)
+        + 0.06 * sum(frets)
+        + 0.60 * fret_span(frets)
+        + 0.15 * sum(0 if c == p else 1 for c, p in zip(combo, predicted))
+    )
+
+
+def _shape_bonus(combo, shapes: list[Shape]) -> float:
+    """How much this voicing looks like a familiar chord shape."""
+    best = 0.0
+    for shape in shapes:
+        hits = sum(1 for c in combo if c in shape.positions)
+        if not hits:
+            continue
+        bonus = 0.30 * hits
+        if len(combo) >= 2 and hits == len(combo):
+            bonus += 0.90
+        if bonus > best:
+            best = bonus
+    return best
+
+
+def _move_cost(previous, current) -> float:
+    """Finger movement between two consecutive voicings."""
+    prev = dict(previous)
+    cur = dict(current)
+    cost = 0.0
+    for string in prev.keys() & cur.keys():
+        if prev[string] != cur[string]:
+            cost += 0.80 + 0.06 * abs(prev[string] - cur[string])
+    # Lifting or adding a finger is cheaper than sliding one.
+    cost += 0.20 * len(prev.keys() ^ cur.keys())
+    return cost
+
+
+def _onset_voicings(
+    notes: list[DecodedNote],
+    idxs: list[int],
+    tuning: tuple[int, ...],
+    frets: int,
+    capo: int,
+    max_fret: int | None,
+    max_span: int,
+    shapes: list[Shape],
+    limit: int = _MAX_VOICINGS,
+) -> list[tuple[tuple[tuple[int, int], ...], float]]:
+    """Feasible unique-string voicings for one onset, best first."""
+    shape_positions = {
+        position for shape in shapes for position in shape.positions
+    }
+    cand_lists: list[list[tuple[int, int]]] = []
+    for i in idxs:
+        note = notes[i]
+        cands = positions(note.pitch, tuning, frets, capo)
+        if not cands:
+            return []
+        keep: list[tuple[int, int]] = []
+        for candidate in sorted(
+            cands, key=lambda c: (c[1], 0 if c[1] == 0 else 1, c[0])
+        ):
+            if max_fret is not None and candidate[1] > max_fret:
+                continue
+            keep.append(candidate)
+            if len(keep) >= 4:
+                break
+        # A familiar shape may live above the low-position window; keep those
+        # positions so the chord prior can actually choose them.
+        for candidate in cands:
+            if candidate in shape_positions and candidate not in keep:
+                keep.append(candidate)
+        predicted = (note.s, note.f)
+        if predicted in cands and predicted not in keep:
+            keep.append(predicted)
+        cand_lists.append(keep)
+
+    predicted_positions = [(notes[i].s, notes[i].f) for i in idxs]
+    scored: list[tuple[float, tuple[tuple[int, int], ...]]] = []
+    for combo in itertools.product(*cand_lists):
+        strings = [c[0] for c in combo]
+        if len(set(strings)) != len(strings):
+            continue
+        if fret_span(f for _, f in combo) > max_span:
+            continue
+        cost = _voicing_cost(combo, predicted_positions) - _shape_bonus(combo, shapes)
+        scored.append((cost, tuple(combo)))
+    if not scored:
+        return []
+    scored.sort(key=lambda item: item[0])
+    return scored[:limit]
+
+
+def optimise_measure_fingering(
+    notes: list[DecodedNote],
+    measures: list[tuple[int, int]],
+    tuning: tuple[int, ...] = STANDARD,
+    frets: int = 24,
+    max_fret: int | None = None,
+    max_span: int = DEFAULT_MAX_SPAN,
+    capo: int = 0,
+) -> tuple[list[DecodedNote], int]:
+    """Re-finger onsets measure by measure with a small beam search.
+
+    Within each measure the search minimises (a) the per-onset cost (low
+    position, few high frets, open strings), (b) how much the hand has to move
+    from the previous onset, and (c) a bonus for voicings that are a subset of
+    a common chord shape.  Repeating the same shape (or the same note
+    position) therefore costs nothing, while a gratuitous finger change is
+    penalised.  Chord shapes are chosen from the pitches actually present in
+    the measure, so a bar outlining G major pulls its notes towards the open-G
+    shape even when they are not struck together.
+
+    Every candidate keeps unique strings and respects the hand span, so this
+    cannot create an impossible chord.  Returns the notes and the number of
+    notes whose position changed.
+    """
+    if not notes or not measures:
+        return notes, 0
+
+    starts = [start for start, _ in measures]
+    onsets_by_measure: dict[int, dict[int, list[int]]] = defaultdict(
+        lambda: defaultdict(list)
+    )
+    for i, note in enumerate(notes):
+        j = bisect.bisect_right(starts, note.t) - 1
+        j = max(0, min(j, len(measures) - 1))
+        onsets_by_measure[j][note.t].append(i)
+
+    moved = 0
+    for j in sorted(onsets_by_measure):
+        start, end = measures[j]
+        onsets = onsets_by_measure[j]
+        measure_notes = [notes[i] for _, idxs in onsets.items() for i in idxs]
+        shapes = choose_shapes(measure_notes, tuning=tuning, capo=capo)
+
+        # Beam entry: (cost, previous voicing or None, path of (idxs, combo)).
+        beam: list[tuple[float, tuple | None, list]] = [(0.0, None, [])]
+        for t in sorted(onsets):
+            idxs = onsets[t]
+            if not (start <= t < end):
+                continue
+            candidates = _onset_voicings(
+                notes,
+                idxs,
+                tuning,
+                frets,
+                capo,
+                max_fret,
+                max_span,
+                shapes,
+            )
+            if not candidates:
+                # No feasible voicing for this onset: keep the current path
+                # and let the later passes repair it.
+                continue
+            expanded: list[tuple[float, tuple | None, list]] = []
+            for cost, previous, path in beam:
+                for local_cost, combo in candidates:
+                    step = local_cost
+                    if previous is not None:
+                        step += _move_cost(previous, combo)
+                    expanded.append(
+                        (cost + step, combo, path + [(idxs, combo)])
+                    )
+            expanded.sort(key=lambda item: item[0])
+            beam = expanded[:_BEAM_WIDTH]
+
+        if not beam:
+            continue
+        _, _, best_path = beam[0]
+        for idxs, combo in best_path:
+            for i, (s, f) in zip(idxs, combo):
+                note = notes[i]
+                if (note.s, note.f) != (s, f):
+                    note.s, note.f = s, f
+                    moved += 1
 
     return notes, moved
 
@@ -279,7 +493,7 @@ def assign_onsets(
     max_fret: int | None = None,
     tuning: tuple[int, ...] = STANDARD,
     frets: int = 24,
-    max_span: int = 4,
+    max_span: int = DEFAULT_MAX_SPAN,
     capo: int = 0,
     high_fret: int = SOFT_FRET,
 ) -> tuple[list[DecodedNote], int]:
@@ -322,7 +536,15 @@ def assign_onsets(
         idxs = by_onset[t]
 
         best_combo, best_key = _best_assignment(
-            out, idxs, tuning, frets, capo, max_fret, high_fret, cap=True
+            out,
+            idxs,
+            tuning,
+            frets,
+            capo,
+            max_fret,
+            high_fret,
+            cap=True,
+            max_span=max_span,
         )
         # Also consider positions above the cap: keeping the low-fret
         # candidates for one note can force another note far up the neck
@@ -330,12 +552,38 @@ def assign_onsets(
         # assignment may use more notes above 6 but a much lower maximum, and
         # the max-first key chooses correctly.
         full_combo, full_key = _best_assignment(
-            out, idxs, tuning, frets, capo, max_fret, high_fret, cap=False
+            out,
+            idxs,
+            tuning,
+            frets,
+            capo,
+            max_fret,
+            high_fret,
+            cap=False,
+            max_span=max_span,
         )
         if full_combo is not None and (
             best_combo is None or full_key < best_key
         ):
             best_combo = full_combo
+        if best_combo is None:
+            # No voicing fits the hand span.  Keep unique strings (and a low
+            # maximum fret) rather than leaving two notes on one string; the
+            # capo score still penalises the residual stretch.
+            loose_combo, loose_key = _best_assignment(
+                out,
+                idxs,
+                tuning,
+                frets,
+                capo,
+                max_fret,
+                high_fret,
+                cap=True,
+                span_first=True,
+                max_span=None,
+            )
+            if loose_combo is not None:
+                best_combo = loose_combo
         if best_combo is None:
             # Truly infeasible (>6 distinct-string pitches at one onset):
             # greedy lowest-fret assignment; cap_simultaneous drops the rest.
@@ -457,7 +705,15 @@ def drop_unplayable_chord_tones(
             continue
 
         full_combo, _ = _best_assignment(
-            notes, idxs, tuning, frets, capo, max_fret, high_fret, cap=False
+            notes,
+            idxs,
+            tuning,
+            frets,
+            capo,
+            max_fret,
+            high_fret,
+            cap=False,
+            max_span=None,
         )
         if full_combo is None:
             continue
@@ -480,7 +736,15 @@ def drop_unplayable_chord_tones(
             for i in group:
                 rem = [j for j in idxs if j != i]
                 combo, key = _best_assignment(
-                    notes, rem, tuning, frets, capo, max_fret, high_fret, cap=False
+                    notes,
+                    rem,
+                    tuning,
+                    frets,
+                    capo,
+                    max_fret,
+                    high_fret,
+                    cap=False,
+                    max_span=None,
                 )
                 if combo is None:
                     continue
@@ -529,10 +793,11 @@ def drop_unplayable_chord_tones(
 def playability_pass(
     raw: list[dict],
     max_fret: int | None = None,
-    max_span: int = 4,
+    max_span: int = DEFAULT_MAX_SPAN,
     max_jump: int = 5,
     capo: int = 0,
     allow_drop: bool = True,
+    measures: list[tuple[int, int]] | None = None,
 ) -> tuple[list[dict], dict]:
     """Pitch-preserving playability and low-position correction.
 
@@ -563,6 +828,23 @@ def playability_pass(
         nodes, max_jump=max_jump, max_fret=max_fret, capo=capo
     )
     nodes = repair_overlaps(nodes, max_fret=max_fret, capo=capo)
+    measure_moves = 0
+    if measures:
+        # Prefer familiar shapes and a stable hand within each bar.  The
+        # measure optimiser only proposes chord-internal voicings, so the
+        # overlap and span repairs below are safety nets, not the main rule.
+        nodes, measure_moves = optimise_measure_fingering(
+            nodes,
+            measures,
+            max_fret=max_fret,
+            max_span=max_span,
+            capo=capo,
+        )
+        nodes = repair_overlaps(nodes, max_fret=max_fret, capo=capo)
+        nodes, extra_spans = fix_chord_spans(
+            nodes, max_span=max_span, max_fret=max_fret, capo=capo
+        )
+        chord_moves += extra_spans
     # Safety net: if a later pass still left two notes on one string at the
     # same onset, reassign those onsets jointly instead of dropping the note.
     seen: dict[int, set[int]] = defaultdict(set)
@@ -589,5 +871,6 @@ def playability_pass(
         "refingered_chord_span": chord_moves,
         "refingered_jump": jump_moves,
         "refingered_onset": onset_moves,
+        "refingered_measure": measure_moves,
     }
     return final, stats

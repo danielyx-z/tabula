@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from core.fretboard import STANDARD, positions
 from core.schema import Note
-from tablature.playability import playability_pass
+from tablature.playability import fret_span, playability_pass
 from tablature.render import render_tab
 
 
@@ -67,3 +67,38 @@ def test_tab_shows_capo_and_relative_frets() -> None:
     assert text.splitlines()[0] == "Capo: 1"
     assert "E2|0" in text
     assert not render_tab(notes, width=80).startswith("Capo:")
+
+
+def test_two_note_chord_is_refingered_into_a_three_fret_span() -> None:
+    # B2 at A-string fret 2 and C#4 at G-string fret 6: there is a playable
+    # voicing at frets 2 and 2, so the four-fret stretch must not survive.
+    raw = [
+        {"t": 0, "dur": 480, "pitch": 47, "s": 2, "f": 2},
+        {"t": 0, "dur": 480, "pitch": 61, "s": 4, "f": 6},
+    ]
+    final, _ = playability_pass(raw, max_fret=6)
+    assert {n["pitch"] for n in final} == {47, 61}
+    assert fret_span([n["f"] for n in final]) <= 3
+
+
+def test_measure_optimiser_prefers_a_common_g_shape() -> None:
+    # An arpeggiated open-G measure started from deliberately high positions
+    # should settle on the open-G shape instead of a custom fingering.
+    from core.fretboard import positions
+    from tablature.playability import optimise_measure_fingering
+    from tablature.postproc import DecodedNote
+
+    pitches = [43, 47, 50, 55, 59, 67]  # G2 B2 D3 G3 B3 G4
+    nodes = []
+    for k, pitch in enumerate(pitches):
+        string, fret = max(positions(pitch, STANDARD, 24, 0), key=lambda c: c[1])
+        nodes.append(DecodedNote(t=k * 480, dur=480, pitch=pitch, s=string, f=fret))
+
+    nodes, moved = optimise_measure_fingering(
+        nodes, [(0, 3840)], max_fret=6, capo=0
+    )
+    assert moved >= 4
+    assert [(n.s, n.f) for n in nodes] == [
+        (1, 3), (2, 2), (3, 0), (4, 0), (5, 0), (6, 3),
+    ]
+    assert fret_span([n.f for n in nodes]) <= 3

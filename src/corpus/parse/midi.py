@@ -48,6 +48,47 @@ def _ticks_from_seconds(pm: pretty_midi.PrettyMIDI, seconds: float) -> int:
 
 
 
+def measure_spans(
+    pm: pretty_midi.PrettyMIDI,
+    end_tick: int,
+    ppq: int = PPQ,
+) -> list[tuple[int, int]]:
+    """Measure boundaries in 960-PPQ ticks, following the time-signature map.
+
+    Falls back to 4/4 when the file has no time signature.  A signature that
+    changes mid-measure takes effect at the next measure boundary, which is
+    the same convention the GP5 writer uses.
+    """
+    changes: list[tuple[int, int, int]] = []
+    for ts in pm.time_signature_changes:
+        if ts.numerator <= 0 or ts.denominator <= 0:
+            continue
+        changes.append((_ticks_from_seconds(pm, ts.time), ts.numerator, ts.denominator))
+    changes.sort()
+    if not changes or changes[0][0] > 0:
+        changes.insert(0, (0, 4, 4))
+
+    spans: list[tuple[int, int]] = []
+    start = 0
+    while start < max(1, end_tick):
+        numerator, denominator = 4, 4
+        for tick, num, den in changes:
+            if tick <= start:
+                numerator, denominator = num, den
+            else:
+                break
+        length = int(numerator * (4 * ppq / denominator))
+        if length <= 0:
+            numerator, denominator, length = 4, 4, 4 * ppq
+        spans.append((start, start + length))
+        start += length
+        if len(spans) > 100_000:  # pathological file guard
+            break
+    if not spans:
+        spans.append((0, 4 * ppq))
+    return spans
+
+
 def parse_midi(
     path: str | Path,
     *,
@@ -176,4 +217,10 @@ def midi_to_encoder_tokens(
     return vocab.encode(event_tokens)
 
 
-__all__ = ["parse_midi", "MidiTrack", "midi_to_encoder_tokens", "PPQ"]
+__all__ = [
+    "parse_midi",
+    "MidiTrack",
+    "midi_to_encoder_tokens",
+    "measure_spans",
+    "PPQ",
+]
