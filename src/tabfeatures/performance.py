@@ -16,6 +16,7 @@ DOWNSTROKE_GAP = 0.022    # seconds between neighbouring strings
 DOWNSTROKE_MAX = 0.09     # a whole strum never lasts longer than this
 MUTED_PROGRAM = 28        # GM muted electric guitar: a damped chug
 MUTED_VELOCITY = 95
+MUTED_MAX_LENGTH = 0.09   # a dead note is a thump, not a held note
 
 
 def stagger_downstrokes(pm, ticks, gap: float = DOWNSTROKE_GAP) -> int:
@@ -47,26 +48,50 @@ def stagger_downstrokes(pm, ticks, gap: float = DOWNSTROKE_GAP) -> int:
     return changed
 
 
+def remove_notes(pm, removed) -> int:
+    """Drop notes the tab no longer plays (dead-note and noise conversions).
+
+    ``removed`` items are ``{"t": tick, "s": string, "pitch": pitch}``.  The
+    pitched note a dead note came from is still in ``final.mid``; left in, a
+    dead hit sounded as a pitched note (or, inside a chord, as part of it).
+    """
+    count = 0
+    for item in removed:
+        at = float(pm.tick_to_time(int(round(int(item["t"]) * pm.resolution / PPQ))))
+        name = f"string {int(item['s'])}"
+        for inst in pm.instruments:
+            if inst.is_drum or inst.name != name:
+                continue
+            for note in inst.notes:
+                if note.pitch == int(item["pitch"]) and abs(note.start - at) < 0.01:
+                    inst.notes.remove(note)
+                    count += 1
+                    break
+    return count
+
+
 def add_dead_notes(pm, dead_notes, capo: int = 0) -> int:
-    """Add each dead note as a short muted-guitar hit on its own string."""
+    """Add each dead note as one short muted-guitar hit on its own string.
+
+    One hit per onset, however many dead entries share it, and never longer
+    than ``MUTED_MAX_LENGTH``: a held muted note rings as a pitch.
+    """
     import pretty_midi
 
     inst = pretty_midi.Instrument(program=MUTED_PROGRAM, name="dead notes")
-    for item in dead_notes:
+    seen: set[int] = set()
+    for item in sorted(dead_notes, key=lambda d: (int(d["t"]), int(d.get("s", 1)))):
         string = int(item.get("s", 1))
-        if not 1 <= string <= len(STANDARD):
+        if not 1 <= string <= len(STANDARD) or int(item["t"]) in seen:
             continue
+        seen.add(int(item["t"]))
         start = float(pm.tick_to_time(int(round(int(item["t"]) * pm.resolution / PPQ))))
-        length = max(1, int(item.get("dur", 1)))
-        end = float(
-            pm.tick_to_time(int(round((int(item["t"]) + length) * pm.resolution / PPQ)))
-        )
         inst.notes.append(
             pretty_midi.Note(
                 velocity=MUTED_VELOCITY,
                 pitch=STANDARD[string - 1] + int(capo),
                 start=start,
-                end=max(end, start + 0.05),
+                end=start + MUTED_MAX_LENGTH,
             )
         )
     if inst.notes:

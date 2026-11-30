@@ -389,17 +389,28 @@ is off by default; enable it only if memory becomes tight.
   `--device cpu` when its failure text is an OOM (`TABULA_MUSCRIPTOR_DEVICE`
   forces a device). A 153-note take takes about a minute on the CPU. Other
   failures are not retried.
+- **Dead notes in the player audio** — a muted strum is heard by MuScriptor
+  as the six open strings (a 40/45/50/55/59/64 chord) and `final.mid` keeps
+  those pitched notes. `stitch_tab.py` writes `out/removed_notes.json` (every
+  note the tab no longer plays) and the render removes them
+  (`performance.remove_notes`), then adds ONE muted hit per dead onset, <= 90
+  ms. Before this a dead note sounded as a chord.
+- **Ties** — a note is tied across a bar line only if it keeps sounding at
+  least `TIE_MIN_OVERHANG` (480 ticks, an eighth) into the next bar; a shorter
+  overhang is cut at the bar. Lover Girl: 40 notes cross a bar, overhangs are
+  40-80 (2), 260-480 (25) and 500-940 (13) ticks; ties went from 21 to 5.
 - **MIDI writer overlap** — `write_tab_midi` ends each note at the next
   same-pitch onset on its string track. A 20-tick overlap used to make a MIDI
   reader end the *second* note at the first note-off (15 ms notes).
 - **Strokes / chords** — `tabfeatures/strum.py` marks a chord as a downstroke
   when its strings start in a low-to-high cascade in the recording's spectrum
   (MuScriptor puts a chord on one instant so the MIDI has no cascade). It is
-  deliberately sensitive: slope >= 5.5 ms/octave, r >= 0.45, and the low /
+  moderately sensitive: slope >= 6.5 ms/octave, r >= 0.52, and the low /
   middle / high thirds of the spectrum must start in order (1.5 ms slack).
   Upstrokes cannot be told apart (rendered upstrokes read as a weaker
   low-to-high cascade too), so any cascade is called a downstroke; block
-  chords were never marked on renders. Valentine: 16 of 59 chords. alphaTab
+  chords were never marked on renders. Valentine: 10 of 59 chords; Lover Girl
+  1 of 35 (it was 16/59 at slope 5.5 / r 0.45, judged too eager). alphaTab
   and PyGuitarPro read the two stroke bytes in opposite order: write
   PyGuitarPro `up` to get alphaTab's downstroke arrow.
   `tabfeatures/chords.py` writes name-only chord labels per half bar from a

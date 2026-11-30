@@ -14,8 +14,8 @@ mean time of its energy increase).  A chord is marked when
 * the same holds band by band: the low, middle and high thirds of the spectrum
   start in that order (monotonic, with 1.5 ms of slack for measurement noise).
 
-The thresholds are loose on purpose: a chord that is "a bit cascaded", as long
-as it runs low to high, is marked.  Upstrokes cannot be told from downstrokes
+The thresholds sit between strict and loose (slope >= 6.5 ms/octave, r >= 0.52):
+a chord that is clearly cascaded and runs low to high is marked.  Upstrokes cannot be told from downstrokes
 this way (on rendered nylon-guitar chords an upstroke reads as a weaker
 low-to-high cascade too, because the strings' attacks differ in speed), so a
 cascaded chord is called a downstroke, which is by far the common case.  Block
@@ -33,8 +33,8 @@ N_FFT = 512
 HOP = 32
 FMIN = 150.0
 FMAX = 3500.0
-MIN_SLOPE = 0.0055    # seconds per octave of pitch
-MIN_CORRELATION = 0.45
+MIN_SLOPE = 0.0065    # seconds per octave of pitch
+MIN_CORRELATION = 0.52
 BANDS = 3
 BAND_SLACK = 0.0015   # seconds a band may start "early" and still count as monotonic
 MIN_BAND_SPAN = 0.003

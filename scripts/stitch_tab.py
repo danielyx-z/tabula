@@ -501,6 +501,14 @@ def run_stage_stitch(args: argparse.Namespace, out: Path, grid_ticks: int) -> di
     final_notes, dead_notes, features, overlay_errors = apply_overlay(
         final_notes, dead_notes, features, overlay
     )
+    # Notes the tab no longer plays (dead-note and noise conversions, overlay
+    # drops).  They are still in final.mid, so the player's MIDI audio needs to
+    # know to leave them out, otherwise a dead note sounds as a pitched note.
+    removed_notes = [
+        {"t": int(n["t"]), "s": int(n["s"]), "pitch": int(n["pitch"])}
+        for n in final_notes
+        if n.get("_drop")
+    ]
     final_notes = [note for note in final_notes if not note.get("_drop")]
     final_notes = trim_notes_for_dead(final_notes, dead_notes)
 
@@ -548,6 +556,7 @@ def run_stage_stitch(args: argparse.Namespace, out: Path, grid_ticks: int) -> di
     tab_path.write_text(tab_text, encoding="utf-8")
 
     _write_json(out / "dead_notes.json", dead_notes)
+    _write_json(out / "removed_notes.json", removed_notes)
     # Chord onsets marked as downstrokes, so the player's MIDI audio can strum
     # them (the tab arrow alone does not make a sound).
     _write_json(out / "strums.json", sorted(int(tick) for tick in strokes))

@@ -21,6 +21,12 @@ PPQ = 960
 GP_START = 960
 GRID_MAX = 120
 
+# A note that rings past a bar line is carried over with a tie only if it
+# keeps sounding for at least this long (an eighth note).  A shorter overhang
+# is just cut at the bar: a tie for a sliver of a note is clutter.  The MIDI
+# audio is not affected; it always plays the full length.
+TIE_MIN_OVERHANG = 480
+
 _DURATIONS = (
     (3840, 1, False),
     (2880, 2, True),
@@ -619,7 +625,15 @@ def build_gp5(
                             # attack) so it keeps its length instead of being
                             # cut at the bar.  Continuations inside a bar are
                             # still left out.
-                            if before and part_start == 0:
+                            overhang = (
+                                int(record["t"]) + int(record["dur"])
+                                - (lead_start + start)
+                            )
+                            if (
+                                before
+                                and part_start == 0
+                                and overhang >= TIE_MIN_OVERHANG
+                            ):
                                 beat.notes.append(
                                     gp.Note(
                                         beat,

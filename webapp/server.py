@@ -1119,10 +1119,20 @@ def _render_midi_audio(job_dir: Path, offset_sec: float) -> bool:
         # touched.
         import pretty_midi
 
-        from tabfeatures.performance import add_dead_notes, stagger_downstrokes
+        from tabfeatures.performance import (
+            add_dead_notes,
+            remove_notes,
+            stagger_downstrokes,
+        )
 
         pm = pretty_midi.PrettyMIDI(str(final_mid))
         out_dir = job_dir / "out"
+        try:
+            remove_notes(
+                pm, json.loads((out_dir / "removed_notes.json").read_text(encoding="utf-8"))
+            )
+        except (OSError, ValueError):
+            pass
         try:
             strums = json.loads((out_dir / "strums.json").read_text(encoding="utf-8"))
             stagger_downstrokes(pm, strums)

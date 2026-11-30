@@ -476,3 +476,22 @@ def test_gp5_marks_a_downstroke_on_the_chord_beat(tmp_path: Path) -> None:
     ]
     assert len(marked) == 1
     assert marked[0].start == 960  # GP5 starts its first measure at 960
+
+
+def test_gp5_cuts_a_note_that_barely_crosses_the_bar(tmp_path: Path) -> None:
+    """Less than an eighth note past the bar line: cut it, no tie."""
+    import guitarpro as gp
+
+    short = _gp5_notes(
+        tmp_path,
+        [{"t": 3000, "dur": 1000, "pitch": 47, "s": 1, "f": 7}],  # 160 ticks over
+        "barely",
+    )
+    assert [n.type for n in short] == [gp.NoteType.normal]
+
+    long = _gp5_notes(
+        tmp_path,
+        [{"t": 3000, "dur": 1400, "pitch": 47, "s": 1, "f": 7}],  # 560 ticks over
+        "clearly",
+    )
+    assert sorted(n.type.name for n in long) == ["normal", "tie"]

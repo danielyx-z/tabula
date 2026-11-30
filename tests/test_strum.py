@@ -44,10 +44,10 @@ def test_a_low_to_high_cascade_is_a_downstroke(tmp_path: Path) -> None:
 
 
 @pytest.mark.skipif(shutil.which("fluidsynth") is None, reason="needs FluidSynth")
-def test_a_slight_low_to_high_cascade_is_marked(tmp_path: Path) -> None:
+def test_a_clear_low_to_high_cascade_is_marked(tmp_path: Path) -> None:
     from tabfeatures.strum import is_downstroke
 
-    audio, sr, when = _render(tmp_path, stagger=0.012, reverse=False)
+    audio, sr, when = _render(tmp_path, stagger=0.04, reverse=False)
     found = is_downstroke(audio, sr, when, 5)
     assert found is not None and found["direction"] == "down"
 
@@ -120,3 +120,30 @@ def test_downstroke_staggers_a_chord_low_to_high_and_keeps_the_rest() -> None:
     assert add_dead_notes(pm, [{"t": 960, "dur": 240, "s": 1}], capo=0) == 1
     muted = pm.instruments[-1]
     assert muted.program == 28 and muted.notes[0].pitch == 40
+
+
+def test_dead_note_replaces_its_pitched_note_and_is_a_short_hit() -> None:
+    """The pitched note a dead note came from must not keep sounding."""
+    import pretty_midi
+
+    from tabfeatures.performance import add_dead_notes, remove_notes
+
+    pm = pretty_midi.PrettyMIDI(initial_tempo=120)
+    string1 = pretty_midi.Instrument(program=24, name="string 1")
+    string3 = pretty_midi.Instrument(program=24, name="string 3")
+    pm.instruments += [string1, string3]
+    string1.notes.append(pretty_midi.Note(90, 43, 1.0, 2.0))   # becomes the dead note
+    string3.notes.append(pretty_midi.Note(90, 55, 1.0, 2.0))   # stays: a real chord tone
+    tick = 1920  # 1.0 s at 120 BPM / 960 PPQ
+    assert remove_notes(pm, [{"t": tick, "s": 1, "pitch": 43}]) == 1
+    assert [n.pitch for n in string1.notes] == []
+    assert [n.pitch for n in string3.notes] == [55]
+
+    # Two dead entries on one onset make one hit, and the hit is short.
+    added = add_dead_notes(
+        pm,
+        [{"t": tick, "dur": 960, "s": 1}, {"t": tick, "dur": 960, "s": 2}],
+    )
+    assert added == 1
+    hit = pm.instruments[-1].notes[0]
+    assert hit.end - hit.start <= 0.09 + 1e-9
