@@ -404,6 +404,15 @@ is off by default; enable it only if memory becomes tight.
   ("Moderate = 64") and any later mark that differs by >= 20 BPM from the last
   one shown (`TEMPO_SHOW_DELTA`). The tempo map is untouched and still drives
   the cursor.
+- **Look (graphite + volt)** — dark graphite surfaces, one signal colour
+  (`--accent` #c6ff3d "volt"), Inter for text and JetBrains Mono for labels and
+  numbers (both self-hosted variable fonts in `webapp/static/fonts/`), a faint
+  grid background and a blinking-caret wordmark. `--accent-ink` is the volt as
+  *text on dark*; `--on-accent` is dark text on a volt fill. The score sheet
+  stays light (`--sheet`) because alphaTab draws black ink. Only the play
+  button, Transcribe and the PDF link are solid volt; toggles that are on are a
+  volt outline. The newest rules are the "Theme" blocks at the end of
+  `style.css` and `label.css` (older rules above them are overridden).
 - **Server is audio-only** — `/api/convert` takes an audio upload or a link
   (no MIDI upload; the old MIDI-only path and `webapp/gp5.py` are gone). The
   job runs detect (parallel), MuScriptor, tab, provisional, align and stitch via

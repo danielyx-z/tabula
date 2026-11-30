@@ -1,52 +1,39 @@
 @font-face {
-  font-family: "Instrument Sans";
-  src: url("/static/fonts/instrument-sans.woff2") format("woff2");
+  font-family: "Inter";
+  src: url("/static/fonts/inter-var.woff2") format("woff2");
   font-style: normal;
-  font-weight: 400 700;
+  font-weight: 100 900;
   font-display: swap;
 }
 
 @font-face {
-  font-family: "Instrument Sans";
-  src: url("/static/fonts/instrument-sans-italic.woff2") format("woff2");
-  font-style: italic;
-  font-weight: 400 700;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Instrument Serif";
-  src: url("/static/fonts/instrument-serif.woff2") format("woff2");
+  font-family: "JetBrains Mono";
+  src: url("/static/fonts/jetbrains-mono-var.woff2") format("woff2");
   font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Instrument Serif";
-  src: url("/static/fonts/instrument-serif-italic.woff2") format("woff2");
-  font-style: italic;
-  font-weight: 400;
+  font-weight: 100 800;
   font-display: swap;
 }
 
 :root {
-  --font-sans: "Instrument Sans", "Helvetica Neue", Helvetica, Arial, sans-serif;
-  --font-serif: "Instrument Serif", Georgia, "Times New Roman", serif;
-  --canvas: #f6f1e8;
-  --canvas-deep: #efe5d3;
-  --surface: #ffffff;
-  --ink: #2a221c;
-  --ink-soft: #5f5247;
-  --muted: #6f6254;
-  --line: #e1d5c2;
-  --line-strong: #ccb8a0;
-  --accent: #a85f2c;
-  --accent-ink: #7e4217;
-  --accent-soft: #f4e3cf;
-  --green: #5c7a54;
-  --red: #a3452f;
-  --shadow-sheet: 0 22px 50px -32px rgba(34, 24, 15, 0.45), 0 2px 5px rgba(34, 24, 15, 0.06);
+  --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-serif: var(--font-sans);
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --canvas: #0c0e12;
+  --canvas-deep: #14171d;
+  --surface: #171a21;
+  --sheet: #f6f6f2;
+  --ink: #eceef3;
+  --ink-soft: #b5bbc8;
+  --muted: #7d8595;
+  --line: #262b35;
+  --line-strong: #3b4252;
+  --accent: #c6ff3d;
+  --accent-ink: #c6ff3d;
+  --on-accent: #0c0e12;
+  --accent-soft: rgba(198, 255, 61, 0.12);
+  --green: #4ade80;
+  --red: #ff6f61;
+  --shadow-sheet: 0 28px 60px -30px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(255, 255, 255, 0.04);
 }
 
 * {
@@ -64,8 +51,6 @@ body {
   margin: 0;
   color: var(--ink);
   background-color: var(--canvas);
-  background-image: radial-gradient(rgba(75, 58, 35, 0.035) 0.7px, transparent 0.7px);
-  background-size: 6px 6px;
   font-family: var(--font-sans);
   font-size: 15px;
   line-height: 1.5;
@@ -380,7 +365,7 @@ body.is-resizing-rail * {
   color: var(--ink);
   text-align: center;
   cursor: pointer;
-  background: rgba(255, 253, 248, 0.42);
+  background: rgba(255, 255, 255, 0.035);
   border: 1px dashed var(--line-strong);
   border-radius: 3px;
   transition: border-color 180ms ease, background-color 180ms ease;
@@ -535,14 +520,15 @@ body.is-resizing-rail * {
 .button-primary {
   width: 100%;
   margin-top: 13px;
-  color: var(--surface);
+  color: var(--on-accent);
+  font-weight: 650;
   background: var(--accent);
   border-color: var(--accent);
 }
 
 .button-primary:hover:not(:disabled) {
-  background: var(--accent-ink);
-  border-color: var(--accent-ink);
+  background: #d9ff7a;
+  border-color: #d9ff7a;
 }
 
 .button-primary:active:not(:disabled) {
@@ -579,7 +565,7 @@ body.is-resizing-rail * {
   display: none;
   width: 14px;
   height: 14px;
-  border: 1.5px solid rgba(255, 253, 248, 0.35);
+  border: 1.5px solid rgba(255, 255, 255, 0.035);
   border-top-color: var(--surface);
   border-radius: 50%;
   animation: spin 700ms linear infinite;
@@ -676,7 +662,7 @@ body.is-resizing-rail * {
 }
 
 .export-link-strong {
-  color: var(--accent-ink);
+  color: var(--on-accent);
   font-weight: 650;
 }
 
@@ -803,7 +789,7 @@ body.is-resizing-rail * {
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 3px;
-  background: rgba(255, 253, 248, 0.6);
+  background: rgba(255, 255, 255, 0.035);
   font-family: ui-monospace, "SFMono-Regular", "DejaVu Sans Mono", Menlo,
     Consolas, monospace;
   font-size: 10.5px;
@@ -1003,7 +989,7 @@ body.is-resizing-rail * {
   height: 46px;
   margin-bottom: 16px;
   color: var(--red);
-  background: rgba(163, 69, 47, 0.07);
+  background: rgba(255, 111, 97, 0.1);
   border-radius: 50%;
   place-items: center;
 }
@@ -1039,7 +1025,7 @@ body.is-resizing-rail * {
   margin-top: 20px;
   overflow: hidden;
   text-align: left;
-  background: rgba(255, 253, 248, 0.42);
+  background: rgba(255, 255, 255, 0.035);
   border: 1px solid var(--line);
   border-radius: 3px;
 }
@@ -1063,7 +1049,7 @@ body.is-resizing-rail * {
 
 .error-details summary:hover {
   color: var(--ink);
-  background: rgba(244, 227, 207, 0.35);
+  background: rgba(198, 255, 61, 0.08);
 }
 
 .error-details summary:focus-visible {
@@ -1097,7 +1083,7 @@ body.is-resizing-rail * {
   padding: 12px 13px 14px;
   overflow: auto;
   color: var(--ink-soft);
-  background: rgba(42, 34, 28, 0.03);
+  background: rgba(255, 255, 255, 0.03);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 11px;
   line-height: 1.55;
@@ -1141,7 +1127,7 @@ body.is-resizing-rail * {
   width: 40px;
   height: 40px;
   padding: 0;
-  color: var(--accent-ink);
+  color: var(--on-accent);
   cursor: pointer;
   background: var(--accent-soft);
   border: 1px solid var(--accent);
@@ -1273,9 +1259,9 @@ body.is-resizing-rail * {
   min-height: 0;
   margin-top: 14px;
   overflow: hidden;
-  background: var(--surface);
+  background: var(--sheet);
   border: 1px solid var(--line);
-  border-radius: 2px;
+  border-radius: 6px;
   box-shadow: var(--shadow-sheet);
 }
 
@@ -1297,8 +1283,8 @@ body.is-resizing-rail * {
 
 #alphaTab .at-cursor-bar {
   box-sizing: border-box;
-  background: rgba(169, 71, 36, 0.075) !important;
-  border: 1.5px solid rgba(169, 71, 36, 0.55) !important;
+  background: rgba(198, 255, 61, 0.075) !important;
+  border: 1.5px solid rgba(198, 255, 61, 0.55) !important;
   border-radius: 2px;
 }
 
@@ -1579,8 +1565,8 @@ body.is-resizing-rail * {
 
 /* Score cursor tweak for the new palette */
 #alphaTab .at-cursor-bar {
-  background: rgba(168, 95, 44, 0.09) !important;
-  border: 1.5px solid rgba(168, 95, 44, 0.6) !important;
+  background: rgba(198, 255, 61, 0.09) !important;
+  border: 1.5px solid rgba(198, 255, 61, 0.6) !important;
   border-radius: 2px;
 }
 #alphaTab .at-cursor-beat {
@@ -1764,7 +1750,7 @@ body.is-resizing-rail * {
 .file-pair {
   margin-top: 16px;
   overflow: hidden;
-  background: rgba(255, 253, 248, 0.38);
+  background: rgba(255, 255, 255, 0.035);
   border: 1px solid var(--line);
   border-radius: 3px;
 }
@@ -1782,7 +1768,7 @@ body.is-resizing-rail * {
 
 .pair-row:hover .pair-hit,
 .pair-row.is-dragging .pair-hit {
-  background: rgba(244, 227, 207, 0.55);
+  background: rgba(198, 255, 61, 0.08);
 }
 
 .pair-row.is-dragging .pair-hit {
@@ -1897,7 +1883,7 @@ body.is-resizing-rail * {
 
 .pair-clear:hover {
   color: var(--red);
-  background: rgba(163, 69, 47, 0.07);
+  background: rgba(255, 111, 97, 0.1);
 }
 
 .pair-clear svg {
@@ -1923,7 +1909,7 @@ body.is-resizing-rail * {
   gap: 9px;
   margin-top: 10px;
   padding: 0 5px 0 12px;
-  background: rgba(255, 253, 248, 0.38);
+  background: rgba(255, 255, 255, 0.035);
   border: 1px solid var(--line);
   border-radius: 3px;
 }
@@ -1992,7 +1978,7 @@ body.is-resizing-rail * {
 
 .link-clear:hover {
   color: var(--red);
-  background: rgba(163, 69, 47, 0.07);
+  background: rgba(255, 111, 97, 0.1);
 }
 
 .link-clear svg {
@@ -2073,7 +2059,7 @@ body.is-resizing-rail * {
   right: 1px;
   width: 34px;
   content: "";
-  background: linear-gradient(90deg, transparent, rgba(168, 95, 44, 0.10));
+  background: linear-gradient(90deg, transparent, rgba(198, 255, 61, 0.10));
 }
 
 /* Eight plucks laid out like a short arpeggio.  Each note's delay is the time
@@ -2086,7 +2072,7 @@ body.is-resizing-rail * {
   height: 9px;
   margin: 0;
   background: var(--accent);
-  box-shadow: 0 0 0 0 rgba(168, 95, 44, 0.3);
+  box-shadow: 0 0 0 0 rgba(198, 255, 61, 0.3);
   opacity: 0;
   animation: tab-pluck 3.6s ease-out infinite;
 }
@@ -2111,7 +2097,7 @@ body.is-resizing-rail * {
   0% {
     opacity: 0;
     transform: scale(0.4);
-    box-shadow: 0 0 0 0 rgba(168, 95, 44, 0.32);
+    box-shadow: 0 0 0 0 rgba(198, 255, 61, 0.32);
   }
   4% {
     opacity: 1;
@@ -2120,7 +2106,7 @@ body.is-resizing-rail * {
   9% {
     opacity: 1;
     transform: scale(1);
-    box-shadow: 0 0 0 7px rgba(168, 95, 44, 0);
+    box-shadow: 0 0 0 7px rgba(198, 255, 61, 0);
   }
   38% {
     opacity: 0.85;
@@ -2129,7 +2115,7 @@ body.is-resizing-rail * {
   60%, 100% {
     opacity: 0;
     transform: scale(0.8);
-    box-shadow: 0 0 0 0 rgba(168, 95, 44, 0);
+    box-shadow: 0 0 0 0 rgba(198, 255, 61, 0);
   }
 }
 
@@ -2208,8 +2194,8 @@ body.is-resizing-rail * {
 }
 
 .button.is-loading .button-spinner {
-  border-color: rgba(111, 98, 84, 0.28);
-  border-top-color: var(--accent-ink);
+  border-color: rgba(125, 133, 149, 0.28);
+  border-top-color: var(--on-accent);
 }
 
 /* ---------- Guitar choice, capo choice and live tab preview ---------- */
@@ -2221,7 +2207,7 @@ body.is-resizing-rail * {
   gap: 12px;
   padding: 9px 10px;
   margin-top: 12px;
-  background: rgba(255, 253, 248, 0.38);
+  background: rgba(255, 255, 255, 0.035);
   border: 1px solid var(--line);
   border-radius: 3px;
 }
@@ -2280,7 +2266,7 @@ body.is-resizing-rail * {
   background: var(--surface);
   border: 1px solid var(--line-strong);
   border-radius: 4px;
-  box-shadow: 0 16px 44px -34px rgba(42, 34, 28, 0.65);
+  box-shadow: 0 16px 44px -34px rgba(0, 0, 0, 0.65);
 }
 
 .stream-preview[hidden] {
@@ -2353,7 +2339,7 @@ body.is-resizing-rail * {
 
 .advanced-control {
   margin-top: 10px;
-  background: rgba(255, 253, 248, 0.38);
+  background: rgba(255, 255, 255, 0.035);
   border: 1px solid var(--line);
   border-radius: 3px;
 }
@@ -2523,4 +2509,384 @@ body.is-resizing-rail * {
   font-size: 13px;
   font-weight: 700;
   letter-spacing: -0.01em;
+}
+
+/* =====================================================================
+   Theme: graphite + volt.  A technical, instrument-panel look: cool dark
+   surfaces, one signal colour, monospace for anything that is a label or a
+   number, Inter for text.
+   ===================================================================== */
+
+body {
+  background-color: var(--canvas);
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.022) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.022) 1px, transparent 1px);
+  background-size: 48px 48px;
+  font-feature-settings: "cv11", "ss01";
+}
+
+/* Header */
+.topbar {
+  border-bottom: 1px solid var(--line);
+  background: rgba(12, 14, 18, 0.86);
+  backdrop-filter: blur(8px);
+}
+
+.wordmark {
+  font-family: var(--font-mono);
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+}
+
+.wordmark::after {
+  width: 8px;
+  height: 17px;
+  margin-left: -5px;
+  content: "";
+  background: var(--accent);
+  animation: caret 1.1s steps(2, jump-none) infinite;
+}
+
+@keyframes caret {
+  0% { opacity: 1; }
+  50% { opacity: 0; }
+}
+
+.wordmark-mark path { stroke: var(--ink-soft); }
+.wordmark-mark circle { fill: var(--accent); }
+.wordmark-mark .stem { stroke: var(--accent); }
+
+.topbar-meta {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+}
+
+.gpu-label { color: var(--ink-soft); border-left-color: var(--line-strong); }
+
+/* Control rail: flat rows, not cards */
+.control-rail {
+  border-right: 1px solid var(--line);
+  background: rgba(12, 14, 18, 0.55);
+}
+
+.section-heading h2,
+.rail-section h2 {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.section-heading p {
+  color: var(--muted);
+}
+
+.pair-row,
+.link-row,
+.guitar-control,
+.capo-control,
+.advanced-control {
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.pair-row {
+  border-style: dashed;
+  border-color: var(--line-strong);
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.pair-row:hover,
+.pair-row.is-dragging {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.pair-kicker,
+.pair-meta,
+.adv-hint,
+.guitar-hint,
+.capo-hint {
+  color: var(--muted);
+}
+
+.pair-kicker {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+}
+
+.pair-action {
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  text-decoration: none;
+  border-bottom: 1px solid currentColor;
+}
+
+.pair-icon svg,
+.link-icon svg { stroke: var(--ink-soft); }
+
+.link-input,
+.adv-input,
+.adv-select,
+.guitar-select,
+.capo-select,
+.toolbar-select {
+  color: var(--ink);
+  background: var(--canvas-deep);
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.link-input::placeholder { color: var(--muted); }
+
+.link-row:focus-within,
+.guitar-select:focus,
+.capo-select:focus,
+.adv-select:focus,
+.adv-input:focus {
+  border-color: var(--accent);
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(198, 255, 61, 0.14);
+}
+
+.guitar-label, .capo-label, .adv-label, .advanced-label {
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+/* Primary action */
+.button {
+  border-radius: 6px;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.button-primary:disabled {
+  color: var(--muted);
+  background: transparent;
+  border: 1px dashed var(--line-strong);
+}
+
+/* Empty state */
+.empty-copy h1 {
+  font-size: clamp(42px, 4.6vw, 68px);
+  font-weight: 700;
+  letter-spacing: -0.045em;
+  line-height: 0.98;
+}
+
+.empty-copy h1::after {
+  display: block;
+  width: 56px;
+  height: 4px;
+  margin-top: 22px;
+  content: "";
+  background: var(--accent);
+}
+
+.empty-lede { color: var(--ink-soft); }
+
+.hero-tab {
+  position: relative;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: linear-gradient(180deg, #14171d, #101319);
+  box-shadow: 0 30px 70px -40px rgba(0, 0, 0, 0.9);
+  font-family: var(--font-mono);
+}
+
+/* a fixed playhead over the scrolling tab */
+.hero-window::after {
+  position: absolute;
+  top: 10px;
+  bottom: 10px;
+  left: 46%;
+  width: 1px;
+  content: "";
+  background: var(--accent);
+  box-shadow: 0 0 14px 1px rgba(198, 255, 61, 0.55);
+}
+
+.hero-tab-sheet .hn { color: var(--ink); font-weight: 600; }
+.hero-tab-sheet .hx { color: var(--red); }
+.hero-tab-sheet .hb { color: var(--line-strong); }
+
+/* Toolbar */
+.toolbar-button,
+.play-button {
+  border-radius: 6px;
+}
+
+.toolbar-button {
+  color: var(--ink-soft);
+  background: var(--canvas-deep);
+  border: 1px solid var(--line-strong);
+}
+
+.toolbar-button:hover:not(:disabled) { color: var(--ink); border-color: var(--ink-soft); }
+
+.toolbar-toggle.is-on,
+.toolbar-toggle[aria-pressed="true"] {
+  color: var(--on-accent);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.play-button {
+  color: var(--on-accent);
+  background: var(--accent);
+  border: 0;
+  box-shadow: 0 0 0 4px rgba(198, 255, 61, 0.12);
+}
+
+.playback-time,
+.bar-readout,
+.blend-end,
+.blend-readout,
+.speed-label { font-family: var(--font-mono); }
+
+.blend-readout { color: var(--ink); }
+
+.score-sheet { border-radius: 8px; }
+
+/* ---- theme: polish pass 1 ---- */
+.link-row .link-input {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.link-row { padding-left: 10px; }
+
+/* Toggles that are on: a quiet volt outline, not a solid block.  Only the
+   play button is solid, so it stays the one thing to press. */
+.toolbar-toggle.is-on,
+.toolbar-toggle[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: rgba(198, 255, 61, 0.5);
+}
+
+.toolbar-toggle.is-on svg,
+.toolbar-toggle[aria-pressed="true"] svg { stroke: var(--accent); }
+
+/* The sheet is paper: dark cursor, soft bar highlight. */
+#alphaTab .at-cursor-bar {
+  background: rgba(12, 14, 18, 0.05) !important;
+  border: 0 !important;
+  border-radius: 0;
+}
+
+#alphaTab .at-cursor-beat {
+  width: 2px !important;
+  background: #0c0e12 !important;
+  opacity: 0.85;
+}
+
+#alphaTab .at-selection div { background: rgba(198, 255, 61, 0.25) !important; }
+
+.footer-link:hover { color: var(--accent); }
+.site-footer a { color: var(--ink-soft); }
+.site-footer { font-family: var(--font-mono); font-size: 11px; }
+
+/* ---- theme: polish pass 2 ---- */
+.stream-preview {
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.stream-preview-head {
+  font-family: var(--font-mono);
+  background: var(--canvas-deep);
+}
+
+.stream-meta { font-family: var(--font-mono); color: var(--accent); }
+
+.stream-tab {
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  background: var(--canvas);
+}
+
+.stream-status { color: var(--ink-soft); font-family: var(--font-mono); font-size: 12px; }
+
+.loading-state h2,
+.error-state h2 {
+  font-weight: 650;
+  letter-spacing: -0.035em;
+}
+
+.adv-select { min-width: 104px; }
+
+.recent-item {
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.recent-item:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.recent-meta { font-family: var(--font-mono); font-size: 11px; }
+
+.error-details,
+.error-panel pre {
+  border-radius: 6px;
+  background: var(--canvas-deep);
+}
+
+.facts .fact dt,
+.fact dt { font-family: var(--font-mono); letter-spacing: 0.08em; }
+
+.facts .fact dd { font-family: var(--font-mono); font-weight: 600; letter-spacing: -0.03em; }
+
+.export-link {
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.export-link:hover { border-color: var(--accent); color: var(--accent); }
+
+.export-link-strong {
+  color: var(--on-accent);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.export-link-strong:hover { color: var(--on-accent); background: #d9ff7a; }
+
+/* ---- theme: mobile fit ---- */
+@media (max-width: 980px) {
+  #empty-state {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: stretch;
+    overflow-x: hidden;
+  }
+  .empty-visual,
+  .hero-tab { width: 100%; max-width: 100%; min-width: 0; }
+  .empty-copy h1 { font-size: clamp(34px, 11vw, 48px); }
 }

@@ -205,7 +205,7 @@
 
 .label-session-delete:hover {
   border-color: var(--red);
-  background: #f8e8e3;
+  background: rgba(255, 111, 97, 0.12);
   color: var(--red);
 }
 
@@ -564,7 +564,7 @@
   min-height: 360px;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: #1f1d19;
+  background: #0c0e12;
   box-shadow: var(--shadow-sheet);
   overflow: hidden;
 }
@@ -582,7 +582,7 @@
   inset: 0;
   display: grid;
   place-items: center;
-  color: #e9ddc8;
+  color: var(--ink-soft);
   font-size: 0.9rem;
   pointer-events: none;
 }
@@ -684,3 +684,19 @@
 .label-workspace .label-view-controls {
   gap: 0.5rem;
 }
+
+/* ---- theme: graphite + volt (shares variables with style.css) ---- */
+.label-topbar { background: var(--canvas-deep); }
+
+.label-main h1,
+.label-main h2,
+.label-card h1,
+.label-card h2 {
+  font-family: var(--font-sans);
+  font-style: normal;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+}
+
+.label-file-kicker { color: var(--muted); font-family: var(--font-mono); letter-spacing: 0.1em; }
+.label-file-kicker em { color: var(--muted); font-style: normal; }
