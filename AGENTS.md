@@ -382,6 +382,13 @@ is off by default; enable it only if memory becomes tight.
   This is done server-side, not with alphaTab's synth, because alphaTab's
   clock is the score's tempo map (up to ~0.5 s off the recording) while the
   FluidSynth render sits exactly on the recording's timeline for mixing.
+- **CPU fallback** — the GPU is often shared (an Isaac Lab training run holds
+  ~6.4 GB of the 8 GB card). `midi2tab.py` catches CUDA OOM (including
+  `CUBLAS_STATUS_ALLOC_FAILED`) while loading or decoding and finishes on the
+  CPU in float32; `transcribe/muscriptor.py` retries MuScriptor with
+  `--device cpu` when its failure text is an OOM (`TABULA_MUSCRIPTOR_DEVICE`
+  forces a device). A 153-note take takes about a minute on the CPU. Other
+  failures are not retried.
 - **MIDI writer overlap** — `write_tab_midi` ends each note at the next
   same-pitch onset on its string track. A 20-tick overlap used to make a MIDI
   reader end the *second* note at the first note-off (15 ms notes).

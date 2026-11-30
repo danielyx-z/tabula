@@ -125,6 +125,31 @@ def write_tab_midi(
     pm.write(str(path))
 
 
+def is_cuda_oom(exc: BaseException) -> bool:
+    """True for a CUDA out-of-memory failure (including cuBLAS/cuDNN allocs)."""
+    if isinstance(exc, getattr(torch.cuda, "OutOfMemoryError", ())):
+        return True
+    text = str(exc).lower()
+    return isinstance(exc, RuntimeError) and any(
+        marker in text
+        for marker in (
+            "out of memory",
+            "cublas_status_alloc_failed",
+            "cudnn_status_alloc_failed",
+            "cuda error: out of memory",
+        )
+    )
+
+
+def to_cpu(model, reason: str):
+    """Move ``model`` to float32 on the CPU and release GPU memory."""
+    print(f"[midi2tab] {reason}; falling back to the CPU", file=sys.stderr, flush=True)
+    model = model.float().to("cpu").eval()
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+    return "cpu", model
+
+
 def generate(
     model,
     vocab,
@@ -470,9 +495,16 @@ def main() -> int:
     device = "cuda" if torch.cuda.is_available() else "cpu"
     vocab = Vocab.load(args.vocab)
     model = T5ForConditionalGeneration.from_pretrained(args.checkpoint)
-    model.to(device).eval()
     if device == "cuda":
-        model.to(torch.bfloat16)
+        try:
+            model.to(device).eval()
+            model.to(torch.bfloat16)
+        except Exception as exc:  # noqa: BLE001 - only CUDA OOM is recoverable
+            if not is_cuda_oom(exc):
+                raise
+            device, model = to_cpu(model, "the GPU is full while loading the model")
+    else:
+        model.to(device).eval()
 
     midi = parse_midi(args.input)
     notes = sorted(midi.notes, key=lambda n: (n.t, n.pitch, n.s, n.f))
@@ -534,18 +566,30 @@ def main() -> int:
             }
         )
 
-    raw, gen_tokens = generate(
-        model,
-        vocab,
-        notes,
-        args.beam,
-        args.pitch_constraint,
-        args.max_len,
-        device,
-        max_fret=args.max_fret,
-        fret_penalty=args.fret_penalty,
-        on_progress=on_chunk if progress_path is not None else None,
-    )
+    def run_generate(run_device: str):
+        return generate(
+            model,
+            vocab,
+            notes,
+            args.beam,
+            args.pitch_constraint,
+            args.max_len,
+            run_device,
+            max_fret=args.max_fret,
+            fret_penalty=args.fret_penalty,
+            on_progress=on_chunk if progress_path is not None else None,
+        )
+
+    try:
+        raw, gen_tokens = run_generate(device)
+    except Exception as exc:  # noqa: BLE001 - only CUDA OOM is recoverable
+        if device != "cuda" or not is_cuda_oom(exc):
+            raise
+        # Another process (a training run) took the GPU: finish on the CPU.
+        # Measured: a 153-note take decodes in about a minute on the CPU, so a
+        # full GPU slows the take instead of failing it.
+        device, model = to_cpu(model, "the GPU ran out of memory while decoding")
+        raw, gen_tokens = run_generate(device)
     # Capo scan.  A capo at c raises the lowest open string to 40+c, so a note
     # below that would need downtuning; only capos up to min_pitch-40 are
     # feasible.  The model is not re-run: each candidate is a cheap re-fingering

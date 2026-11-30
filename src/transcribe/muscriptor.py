@@ -162,22 +162,43 @@ def transcribe_audio(
     else:
         command.append("--no-quantize")
 
-    try:
-        result = subprocess.run(
-            command,
-            text=True,
-            capture_output=True,
-            timeout=max(1, int(timeout)),
-        )
-    except subprocess.TimeoutExpired as exc:
-        raise RuntimeError(
-            f"MuScriptor transcription timed out after {int(timeout)} seconds."
-        ) from exc
-    except OSError as exc:
-        raise MuscriptorUnavailable(
-            f"Could not start MuScriptor: {exc}. Set TABULA_MUSCRIPTOR_BIN."
-        ) from exc
+    forced = os.environ.get("TABULA_MUSCRIPTOR_DEVICE", "").strip()
+    attempts: list[str | None] = [forced or None]
+    if forced != "cpu":
+        # A full GPU (another job is training on it) is common on this machine:
+        # run again on the CPU instead of failing the take.
+        attempts.append("cpu")
 
+    result = None
+    for attempt, device in enumerate(attempts):
+        run = command + (["--device", device] if device else [])
+        try:
+            result = subprocess.run(
+                run,
+                text=True,
+                capture_output=True,
+                timeout=max(1, int(timeout)),
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise RuntimeError(
+                f"MuScriptor transcription timed out after {int(timeout)} seconds."
+            ) from exc
+        except OSError as exc:
+            raise MuscriptorUnavailable(
+                f"Could not start MuScriptor: {exc}. Set TABULA_MUSCRIPTOR_BIN."
+            ) from exc
+        if result.returncode == 0 and output.is_file():
+            command = run
+            break
+        out = ((result.stderr or "") + (result.stdout or "")).lower()
+        out_of_memory = any(
+            marker in out
+            for marker in ("out of memory", "cublas_status_alloc", "cudnn_status_alloc")
+        )
+        if not (out_of_memory and attempt + 1 < len(attempts)):
+            break
+
+    assert result is not None
     if result.returncode != 0 or not output.is_file():
         detail = _tail(
             (result.stderr or "")
