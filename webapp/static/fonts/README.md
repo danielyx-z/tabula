@@ -1,13 +1,11 @@
 # Fonts
 
-The workbench self-hosts three families, all under the SIL Open Font
-License 1.1; nothing is loaded from a third-party CDN.
+The workbench self-hosts Instrument Sans and Instrument Serif from Google
+Fonts, both under the SIL Open Font License 1.1:
 
-- Instrument Sans and Instrument Serif — body text and headings
-  (<https://fonts.google.com/specimen/Instrument+Sans>,
-  <https://fonts.google.com/specimen/Instrument+Serif>)
-- JetBrains Mono — the `tabula` wordmark
-  (<https://www.jetbrains.com/lp/mono/>)
+- <https://fonts.google.com/specimen/Instrument+Sans>
+- <https://fonts.google.com/specimen/Instrument+Serif>
+- <https://scripts.sil.org/OFL>
 
-The Instrument faces are static regular/italic files; JetBrains Mono is the
-variable weight axis used by `webapp/static/style.css`.
+The `.woff2` files here are the regular and italic faces used by
+`webapp/static/style.css`. No font is loaded from a third-party CDN.

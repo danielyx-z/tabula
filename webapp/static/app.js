@@ -59,13 +59,13 @@ import { Mixer } from "/static/mixer.js?v=3";
   const blendSlider = byId("blend-slider");
   const blendWrap = byId("blend-wrap");
   const blendReadout = byId("blend-readout");
-  const followButton = byId("follow-button");
   const staveButton = byId("stave-button");
   const chordButton = byId("chord-button");
   const gpuLabel = byId("gpu-label");
   const muteButton = byId("mute-button");
 
   const sessionPanel = byId("session-panel");
+  const uploadSection = document.querySelector(".upload-section");
   const takeTitleInput = byId("take-title");
   const titleStatus = byId("title-status");
   const sessionSource = byId("session-source");
@@ -89,7 +89,6 @@ import { Mixer } from "/static/mixer.js?v=3";
 
   const serverDot = byId("server-dot");
   const serverLabel = byId("server-label");
-  const startOverButton = byId("start-over-button");
   const recentSection = byId("recent-takes");
   const recentList = byId("recent-list");
 
@@ -160,7 +159,6 @@ import { Mixer } from "/static/mixer.js?v=3";
     masterVolume = 1;
   }
   let isMuted = localStorage.getItem("tabula:isMuted") === "1";
-  let followEnabled = localStorage.getItem("tabula:followEnabled") !== "0"; // on by default
   const mixer = new Mixer();
   window.tabulaMixer = mixer; // for debugging playback sync from the console
   // 80% MIDI / 20% source by default (new key: the old default was 100% MIDI).
@@ -170,7 +168,6 @@ import { Mixer } from "/static/mixer.js?v=3";
   let positionTimer = null;
   let tabOnly = localStorage.getItem("tabula:tabOnly") !== "0";
   let chordsOn = localStorage.getItem("tabula:chords") !== "0";
-  let programmaticScrollUntil = 0;
 
   const MAX_RECENT = 5;
 
@@ -493,9 +490,9 @@ import { Mixer } from "/static/mixer.js?v=3";
     loadingState.hidden = name !== "loading";
     errorState.hidden = name !== "error";
     scoreView.hidden = name !== "score";
-    if (name !== "score") {
-      sessionPanel.hidden = true;
-    }
+    const showingTake = name === "score" && Boolean(currentJobId);
+    sessionPanel.hidden = !showingTake;
+    uploadSection.hidden = showingTake;
     if (name !== "loading") {
       resetStream();
     }
@@ -929,13 +926,6 @@ import { Mixer } from "/static/mixer.js?v=3";
     }
   }
 
-  function setFollow(enabled) {
-    followEnabled = enabled;
-    followButton.setAttribute("aria-pressed", followEnabled ? "true" : "false");
-    followButton.classList.toggle("is-on", followEnabled);
-    try { localStorage.setItem("tabula:followEnabled", followEnabled ? "1" : "0"); } catch {}
-  }
-
   function setPlaying(playing) {
     isPlaying = Boolean(playing);
     playIcon.toggleAttribute("hidden", isPlaying);
@@ -1110,7 +1100,7 @@ import { Mixer } from "/static/mixer.js?v=3";
           );
         }
       }
-      updateMeasure(tick, false, followEnabled);
+      updateMeasure(tick, false, true);
     });
 
     api.error.on((error) => {
@@ -1156,7 +1146,7 @@ import { Mixer } from "/static/mixer.js?v=3";
     }
     currentBar = index;
     barReadout.textContent = `Bar ${index + 1} / ${bars.length}`;
-    if (reveal && followEnabled) {
+    if (reveal) {
       scrollMeasureIntoView(index);
     }
   }
@@ -1173,11 +1163,10 @@ import { Mixer } from "/static/mixer.js?v=3";
     const top = alphaTabEl.scrollTop;
     const viewport = alphaTabEl.clientHeight;
     const bottom = top + viewport;
-    // Keep the active bar inside a generous safe zone.  A tiny margin made the
-    // scrollbar fire on almost every bar and fight manual scrolling.
+    // Keep the active bar inside a generous safe zone so the page does not
+    // jump on every bar.
     const margin = Math.max(72, Math.min(180, viewport * 0.2));
     if (y < top + margin || y + bar.visualBounds.h > bottom - margin) {
-      programmaticScrollUntil = performance.now() + 180;
       alphaTabEl.scrollTop = Math.max(0, y - margin);
     }
   }
@@ -1692,6 +1681,7 @@ import { Mixer } from "/static/mixer.js?v=3";
     exportNote.textContent = notesOut.join(" ");
     exportNote.hidden = notesOut.length === 0;
 
+    uploadSection.hidden = true;
     sessionPanel.hidden = false;
   }
 
@@ -2028,7 +2018,7 @@ import { Mixer } from "/static/mixer.js?v=3";
       if (!seeking) return;
       seeking = false;
       try { api.tickPosition = tick; } catch {}
-      if (followEnabled) scrollMeasureIntoView(barIndexAt(tick));
+      scrollMeasureIntoView(barIndexAt(tick));
     }, 120);
   }
 
@@ -2044,7 +2034,7 @@ import { Mixer } from "/static/mixer.js?v=3";
     window.setTimeout(() => {
       seeking = false;
       try { api.tickPosition = tick; } catch {}
-      if (followEnabled) scrollMeasureIntoView(target);
+      scrollMeasureIntoView(target);
     }, 120);
   }
 
@@ -2230,7 +2220,6 @@ import { Mixer } from "/static/mixer.js?v=3";
     }
   });
 
-  startOverButton.addEventListener("click", startOver);
   cancelButton.addEventListener("click", cancelConversion);
 
   downloadPdf.addEventListener("click", (event) => {
@@ -2267,20 +2256,8 @@ import { Mixer } from "/static/mixer.js?v=3";
   prevBarButton.addEventListener("click", () => goToBar(-1));
   nextBarButton.addEventListener("click", () => goToBar(1));
 
-  followButton.addEventListener("click", () => setFollow(!followEnabled));
   staveButton.addEventListener("click", () => setTabOnly(!tabOnly));
   chordButton.addEventListener("click", () => setChords(!chordsOn));
-
-  // Manual scrolling takes priority over follow mode.  Without this, the next
-  // bar boundary yanks the score back and the scrollbar appears to flicker.
-  alphaTabEl.addEventListener(
-    "scroll",
-    () => {
-      if (performance.now() < programmaticScrollUntil) return;
-      if (followEnabled) setFollow(false);
-    },
-    { passive: true },
-  );
 
   blendSlider.addEventListener("input", () => {
     blend = Math.max(0, Math.min(1, Number(blendSlider.value) / 100));
@@ -2350,10 +2327,6 @@ import { Mixer } from "/static/mixer.js?v=3";
       case "m":
         event.preventDefault();
         muteButton.click();
-        break;
-      case "f":
-        event.preventDefault();
-        followButton.click();
         break;
     }
   });
@@ -2493,7 +2466,6 @@ import { Mixer } from "/static/mixer.js?v=3";
     scheduleRailRender();
   });
 
-  setFollow(followEnabled);
   setTabOnly(tabOnly);
   setChords(chordsOn);
   applyBlend();

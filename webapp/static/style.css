@@ -30,18 +30,10 @@
   font-display: swap;
 }
 
-@font-face {
-  font-family: "JetBrains Mono";
-  src: url("/static/fonts/jetbrains-mono-var.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 100 800;
-  font-display: swap;
-}
 
 :root {
   --font-sans: "Instrument Sans", "Helvetica Neue", Helvetica, Arial, sans-serif;
   --font-serif: "Instrument Serif", Georgia, "Times New Roman", serif;
-  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   --canvas: #f6f1e8;
   --canvas-deep: #efe5d3;
   --surface: #ffffff;
@@ -168,10 +160,10 @@ a:hover {
   align-items: center;
   gap: 11px;
   color: var(--ink);
-  font-family: var(--font-mono);
-  font-size: 23px;
+  font-family: var(--font-sans);
+  font-size: 27px;
   font-weight: 600;
-  letter-spacing: -0.045em;
+  letter-spacing: -0.035em;
   line-height: 1;
   text-decoration: none;
 }
@@ -307,6 +299,13 @@ body.is-resizing-rail * {
 .rail-section + .rail-section {
   padding-top: 27px;
   border-top: 1px solid var(--line);
+}
+
+/* A take hides the upload form, so the take panel becomes the first section
+   and must not keep the separator it had under the form. */
+.upload-section[hidden] + .session-section {
+  padding-top: 0;
+  border-top: 0;
 }
 
 .section-heading h2,
@@ -1582,8 +1581,21 @@ body.is-resizing-rail * {
   border-bottom: 0;
 }
 
-.start-over {
-  margin-top: 16px;
+.rail-new-take {
+  width: 100%;
+  margin-top: 18px;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.rail-new-take-arrow {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 /* Score cursor tweak for the new palette */
@@ -1727,7 +1739,7 @@ body.is-resizing-rail * {
 
 @media (max-width: 560px) {
   .wordmark {
-    font-size: 21px;
+    font-size: 24px;
   }
 
   .topbar-meta {
@@ -2543,8 +2555,10 @@ body.is-resizing-rail * {
 .toolbar-text {
   width: auto;
   min-width: 36px;
-  padding: 0 9px;
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
+  padding: 0 8px 2px;
+  font-family: var(--font-serif);
+  font-size: 16px;
+  font-style: italic;
+  font-weight: 400;
+  letter-spacing: 0;
 }

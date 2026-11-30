@@ -66,7 +66,7 @@
               <label class="sr-only" for="audio-url">Paste a link to a recording</label>
               <input id="audio-url" class="link-input" type="url" inputmode="url"
                      autocomplete="off" spellcheck="false"
-                     placeholder="or paste a link: YouTube, SoundCloud, Bandcamp…">
+                     placeholder="or paste a YouTube link:">
               <button type="button" id="audio-url-clear" class="link-clear"
                       aria-label="Clear link" title="Clear link" hidden>
                 <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"/></svg>
@@ -90,7 +90,7 @@
             <label class="capo-control" for="capo-select">
               <span class="capo-copy">
                 <span class="capo-label">Capo</span>
-                <span class="capo-hint">Auto chooses the best position; pick a fret to fix it.</span>
+                <span class="capo-hint">Selecting a capo can reduce transcription time.</span>
               </span>
               <select id="capo-select" class="capo-select">
                 <option value="auto" selected>Auto</option>
@@ -236,10 +236,12 @@
             </div>
             <a id="download-report" class="export-link" href="#" download title="Alignment and fingering statistics (JSON)">Conversion report</a>
             <p id="export-note" class="fine-print" hidden></p>
-            <button type="button" id="start-over-button" class="button button-quiet start-over" title="Clear this take and start a new one">
-              Start over
-            </button>
           </div>
+
+          <a class="button button-quiet rail-new-take" href="/" title="Start a new transcription">
+            <svg class="rail-new-take-arrow" viewBox="0 0 20 20" aria-hidden="true"><path d="M17 10H4M9 5l-5 5 5 5"/></svg>
+            Transcribe another
+          </a>
         </section>
       </aside>
 
@@ -325,9 +327,6 @@
               </button>
               <button type="button" id="next-bar" class="toolbar-button" aria-label="Next bar" title="Next bar" disabled>
                 <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M9 5l5 5-5 5"/></svg>
-              </button>
-              <button type="button" id="follow-button" class="toolbar-button toolbar-toggle" aria-label="Auto-scroll" aria-pressed="true" title="Auto-scroll: keep the playing bar in view (F)">
-                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9"/><path d="M6 8.5l4 4 4-4"/><path d="M4.5 16.5h11"/></svg>
               </button>
               <button type="button" id="chord-button" class="toolbar-button toolbar-toggle toolbar-text" aria-label="Chord names" aria-pressed="true" title="Show chord names above the bars">Bm</button>
               <button type="button" id="stave-button" class="toolbar-button toolbar-toggle" aria-label="Tab only" aria-pressed="false" title="Hide the notation staff and show tab only">

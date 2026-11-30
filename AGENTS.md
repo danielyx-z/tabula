@@ -404,9 +404,11 @@ is off by default; enable it only if memory becomes tight.
   ("Moderate = 64") and any later mark that differs by >= 20 BPM from the last
   one shown (`TEMPO_SHOW_DELTA`). The tempo map is untouched and still drives
   the cursor.
-- **Wordmark** — the `tabula` wordmark is JetBrains Mono (variable, in
-  `webapp/static/fonts/`, `--font-mono`), 23px / 21px on phones, no caret. The
-  rest of the page keeps Instrument Sans and Instrument Serif.
+- **Wordmark** — the `tabula` wordmark is Instrument Sans at the hero heading's
+  weight and tracking (600 / -0.035em), 27px, 24px on phones. No mono, no caret.
+- **Rail** — a take replaces the "New take" form: the rail shows the take title,
+  facts and exports, then a "Transcribe another" link back to `/`. Auto-scroll
+  is always on (the toolbar toggle is gone, `F` unbound).
 - **Server is audio-only** — `/api/convert` takes an audio upload or a link
   (no MIDI upload; the old MIDI-only path and `webapp/gp5.py` are gone). The
   job runs detect (parallel), MuScriptor, tab, provisional, align and stitch via
