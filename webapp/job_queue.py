@@ -15,6 +15,7 @@ import sqlite3
 import threading
 import time
 import traceback
+from collections import deque
 from pathlib import Path
 from queue import Queue
 from typing import Callable
@@ -31,6 +32,8 @@ RATE_PER_HOUR = int(os.environ.get("TABULA_RATE_PER_HOUR", "6"))
 RATE_PER_DAY = int(os.environ.get("TABULA_RATE_PER_DAY", "20"))
 
 STATUS_NAME = "status.json"
+# Used for the wait estimate until a few takes have finished.
+DEFAULT_JOB_SECONDS = 90.0
 
 
 class QueueFull(Exception):
@@ -77,12 +80,14 @@ class _Job:
         self.result: dict | None = None
         self.error: str | None = None
         self.detail: str | None = None
+        self.started_at: float | None = None
 
-    def payload(self, position: int | None) -> dict:
+    def payload(self, position: int | None, eta: float | None = None) -> dict:
         return {
             "id": self.id,
             "state": self.state,
             "queue_position": position,
+            "eta_seconds": None if eta is None else int(round(eta)),
             "message": self.message,
             "result": self.result,
             "error": self.error,
@@ -101,6 +106,8 @@ class JobQueue:
         self._waiting: list[_Job] = []
         self._running: _Job | None = None
         self._thread: threading.Thread | None = None
+        # Durations of the last takes that finished, for the wait estimate.
+        self._durations: deque[float] = deque(maxlen=8)
 
     # -- public ---------------------------------------------------------
     def submit(
@@ -124,14 +131,14 @@ class JobQueue:
             self._publish_locked(job)
             self._queue.put(job)
             self._ensure_worker_locked()
-            return job.payload(self._position_locked(job))
+            return job.payload(self._position_locked(job), self._eta_locked(job))
 
     def status(self, job_id: str) -> dict | None:
         with self._lock:
             job = self._jobs.get(job_id)
             if job is None:
                 return None
-            return job.payload(self._position_locked(job))
+            return job.payload(self._position_locked(job), self._eta_locked(job))
 
     def active(self) -> set[str]:
         with self._lock:
@@ -146,6 +153,23 @@ class JobQueue:
         )
         self._thread.start()
 
+    def _average_locked(self) -> float:
+        if not self._durations:
+            return DEFAULT_JOB_SECONDS
+        return sum(self._durations) / len(self._durations)
+
+    def _eta_locked(self, job: _Job) -> float | None:
+        """Seconds until a queued take starts: what is left of the running take
+        plus a typical take for each one ahead of it.  None unless queued."""
+        if job.state != QUEUED:
+            return None
+        average = self._average_locked()
+        remaining = 0.0
+        if self._running is not None and self._running.started_at is not None:
+            remaining = max(10.0, average - (time.time() - self._running.started_at))
+        ahead = self._waiting.index(job) if job in self._waiting else 0
+        return remaining + ahead * average
+
     def _position_locked(self, job: _Job) -> int | None:
         """0-based place in the pending order, or None once the job is over."""
         if job.state == RUNNING:
@@ -157,7 +181,7 @@ class JobQueue:
 
     def _publish_locked(self, job: _Job) -> None:
         try:
-            write_status(job.job_dir, job.payload(self._position_locked(job)))
+            write_status(job.job_dir, job.payload(self._position_locked(job), self._eta_locked(job)))
         except OSError as exc:  # polling still works from memory
             print(f"jobs: could not write status for {job.id}: {exc}", flush=True)
 
@@ -167,6 +191,8 @@ class JobQueue:
             for key, value in fields.items():
                 setattr(job, key, value)
             self._running = None
+            if state == DONE and job.started_at is not None:
+                self._durations.append(time.time() - job.started_at)
             self._publish_locked(job)
             for waiting in self._waiting:
                 self._publish_locked(waiting)
@@ -180,6 +206,7 @@ class JobQueue:
                         self._waiting.remove(job)
                     self._running = job
                     job.state = RUNNING
+                    job.started_at = time.time()
                     job.message = "Building the tab…"
                     self._publish_locked(job)
                     for waiting in self._waiting:

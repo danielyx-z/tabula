@@ -26,6 +26,7 @@ import { Mixer } from "/static/mixer.js?v=3";
   const beamSelect = byId("beam-select");
   const quantizeSelect = byId("quantize-select");
   const deadThresholdInput = byId("dead-threshold");
+  const strumSelect = byId("strum-select");
 
   const emptyState = byId("empty-state");
   const loadingState = byId("loading-state");
@@ -162,9 +163,10 @@ import { Mixer } from "/static/mixer.js?v=3";
   let followEnabled = localStorage.getItem("tabula:followEnabled") !== "0"; // on by default
   const mixer = new Mixer();
   window.tabulaMixer = mixer; // for debugging playback sync from the console
-  const storedBlend = localStorage.getItem("tabula:blend");
-  let blend = storedBlend === null ? 1 : Number(storedBlend);
-  if (!Number.isFinite(blend) || blend < 0 || blend > 1) blend = 1;
+  // 80% MIDI / 20% source by default (new key: the old default was 100% MIDI).
+  const storedBlend = localStorage.getItem("tabula:blend.v2");
+  let blend = storedBlend === null ? 0.8 : Number(storedBlend);
+  if (!Number.isFinite(blend) || blend < 0 || blend > 1) blend = 0.8;
   let positionTimer = null;
   let tabOnly = localStorage.getItem("tabula:tabOnly") !== "0";
   let chordsOn = localStorage.getItem("tabula:chords") !== "0";
@@ -298,7 +300,8 @@ import { Mixer } from "/static/mixer.js?v=3";
       setIfChanged(
         streamMeta,
         "textContent",
-        `${chunkText}${notes} notes · ${capoText}${payload.final ? " · final" : ""}`
+        `${chunkText}${notes} notes · ${capoText}${payload.final ? " · final" : ""}` +
+          (payload.device === "cpu" ? " · CPU (GPU busy)" : "")
       );
       if (payload.provisional) showProvisionalScore(payload);
     } else if (!tabShown) {
@@ -311,7 +314,8 @@ import { Mixer } from "/static/mixer.js?v=3";
       setIfChanged(
         streamMeta,
         "textContent",
-        payload.stage === "transcribe" ? "audio transcription" : "preparing"
+        (payload.stage === "transcribe" ? "audio transcription" : "preparing") +
+          (payload.device === "cpu" ? " · CPU (GPU busy)" : "")
       );
     }
   }
@@ -372,8 +376,17 @@ import { Mixer } from "/static/mixer.js?v=3";
     return Boolean(payload && payload.urls && payload.urls.gp5);
   }
 
-  function showQueueWait(position) {
+  function formatWait(seconds) {
+    const total = Number(seconds);
+    if (!Number.isFinite(total) || total <= 0) return "";
+    if (total < 45) return "less than a minute";
+    const minutes = Math.round(total / 60);
+    return minutes <= 1 ? "about a minute" : `about ${minutes} minutes`;
+  }
+
+  function showQueueWait(position, etaSeconds) {
     const place = Number(position);
+    const wait = formatWait(etaSeconds);
     queueWait = true;
     streamPreview.hidden = false;
     loadingState.classList.add("has-stream");
@@ -381,9 +394,9 @@ import { Mixer } from "/static/mixer.js?v=3";
     streamTab.textContent = "";
     streamStatus.hidden = false;
     streamStatus.textContent =
-      Number.isFinite(place) && place > 0
-        ? `Waiting in queue (position ${place})…`
-        : "Waiting in queue…";
+      (Number.isFinite(place) && place > 0
+        ? `Waiting in queue (position ${place})`
+        : "Waiting in queue") + (wait ? ` · starts in ${wait}` : "…");
     streamMeta.textContent = "queued";
   }
 
@@ -453,7 +466,7 @@ import { Mixer } from "/static/mixer.js?v=3";
       }
 
       if (status.state === "queued") {
-        showQueueWait(status.queue_position);
+        showQueueWait(status.queue_position, status.eta_seconds);
       } else {
         queueWait = false;
         if (status.state === "running") showStreamMessage(status.message);
@@ -605,11 +618,11 @@ import { Mixer } from "/static/mixer.js?v=3";
     convertButton.disabled = busy || !serverReady || !hasSource;
     convertLabel.textContent = busy
       ? linkValue() && !slots.audio.file
-        ? "Downloading + making tab"
-        : "Transcribing + making tab"
+        ? "Downloading…"
+        : "Transcribing…"
       : lastConverted && hasSource
-        ? "Convert again"
-        : "Transcribe + make tab";
+        ? "Transcribe again"
+        : "Transcribe";
   }
 
   function setBusy(value) {
@@ -626,6 +639,7 @@ import { Mixer } from "/static/mixer.js?v=3";
     if (beamSelect) beamSelect.disabled = value;
     if (quantizeSelect) quantizeSelect.disabled = value;
     if (deadThresholdInput) deadThresholdInput.disabled = value;
+    if (strumSelect) strumSelect.disabled = value;
     cancelButton.disabled = !value;
     cancelButton.hidden = !value;
     form.setAttribute("aria-busy", value ? "true" : "false");
@@ -771,8 +785,8 @@ import { Mixer } from "/static/mixer.js?v=3";
     mixer.setBlend(blend);
     blendSlider.value = String(percent);
     blendReadout.textContent =
-      percent === 100 ? "MIDI" : percent === 0 ? "Recording" : `${100 - percent}% / ${percent}%`;
-    try { localStorage.setItem("tabula:blend", String(blend)); } catch {}
+      percent === 100 ? "MIDI" : percent === 0 ? "Source" : `${percent}% MIDI`;
+    try { localStorage.setItem("tabula:blend.v2", String(blend)); } catch {}
   }
 
   function applyVolume() {
@@ -1849,6 +1863,7 @@ import { Mixer } from "/static/mixer.js?v=3";
     if (deadThresholdInput && deadThresholdInput.value !== "") {
       body.append("dead_threshold", deadThresholdInput.value);
     }
+    if (strumSelect) body.append("strum", strumSelect.value);
     body.append("job_id", jobId);
 
     const signal = abortController && abortController.signal;

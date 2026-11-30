@@ -107,7 +107,6 @@
             <details id="advanced-control" class="advanced-control">
               <summary>
                 <span class="advanced-label">Advanced</span>
-                <span class="advanced-hint">Decode, grid, dead notes</span>
               </summary>
               <div class="advanced-body">
                 <label class="adv-row" for="beam-select">
@@ -132,6 +131,18 @@
                     <option value="16"{% if quantize_default == "16" %} selected{% endif %}>1/64</option>
                   </select>
                 </label>
+                <label class="adv-row" for="strum-select">
+                  <span class="adv-copy">
+                    <span class="adv-label">Downstrum detection</span>
+                    <span class="adv-hint">How readily a rolled chord gets a down arrow.</span>
+                  </span>
+                  <select id="strum-select" class="adv-select">
+                    <option value="off">Off</option>
+                    <option value="low">Low</option>
+                    <option value="normal" selected>Normal</option>
+                    <option value="high">High</option>
+                  </select>
+                </label>
                 <label class="adv-row" for="dead-threshold">
                   <span class="adv-copy">
                     <span class="adv-label">Dead-note threshold</span>
@@ -145,7 +156,7 @@
 
             <button type="submit" id="convert-button" class="button button-primary" disabled title="Transcribe the recording and build the tab">
               <span class="button-spinner" aria-hidden="true"></span>
-              <span id="convert-label">Make tab</span>
+              <span id="convert-label">Transcribe</span>
               <svg class="button-arrow" viewBox="0 0 20 20" aria-hidden="true">
                 <path d="M3 10h13M11 5l5 5-5 5"/>
               </svg>
@@ -316,11 +327,9 @@
                 <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M9 5l5 5-5 5"/></svg>
               </button>
               <button type="button" id="follow-button" class="toolbar-button toolbar-toggle" aria-label="Auto-scroll" aria-pressed="true" title="Auto-scroll: keep the playing bar in view (F)">
-                <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3.2"/><path d="M10 2.5v3M10 14.5v3M2.5 10h3M14.5 10h3"/></svg>
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9"/><path d="M6 8.5l4 4 4-4"/><path d="M4.5 16.5h11"/></svg>
               </button>
-              <button type="button" id="chord-button" class="toolbar-button toolbar-toggle" aria-label="Chord names" aria-pressed="true" title="Show chord names above each bar">
-                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16V5l4 6 4-6v11"/><path d="M15 6v10M15 9h2.5a1.5 1.5 0 0 1 0 3H15"/></svg>
-              </button>
+              <button type="button" id="chord-button" class="toolbar-button toolbar-toggle toolbar-text" aria-label="Chord names" aria-pressed="true" title="Show chord names above the bars">Bm</button>
               <button type="button" id="stave-button" class="toolbar-button toolbar-toggle" aria-label="Tab only" aria-pressed="false" title="Hide the notation staff and show tab only">
                 <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 8h14M3 11h14M3 14h14M3 17h14"/><path d="M7 5v12"/></svg>
               </button>
@@ -328,8 +337,8 @@
 
             <div class="toolbar-playback">
               <div id="blend-wrap" class="blend-wrap" title="Mix the original recording with the MIDI render of the tab" hidden>
-                <span class="blend-end">Rec</span>
-                <input id="blend-slider" type="range" min="0" max="100" step="1" value="100" aria-label="Mix between the recording and the MIDI" title="Left: original recording. Right: MIDI render of the tab.">
+                <span class="blend-end">Source</span>
+                <input id="blend-slider" type="range" min="0" max="100" step="1" value="100" aria-label="Mix between the recording and the MIDI" title="Left: the source recording. Right: MIDI render of the tab.">
                 <span class="blend-end">MIDI</span>
                 <span id="blend-readout" class="blend-readout">MIDI</span>
               </div>

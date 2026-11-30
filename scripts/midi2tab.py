@@ -561,7 +561,11 @@ def main() -> int:
                 "notes": len(partial),
                 "capo": preview_capo,
                 "auto_capo": str(args.capo).strip().lower() == "auto",
-                "message": f"Decoded chunk {done}/{total}…",
+                "device": device,
+                "message": (
+                    f"Decoded chunk {done}/{total}…"
+                    + (" (on the CPU: the GPU is busy)" if device == "cpu" and torch.cuda.is_available() else "")
+                ),
                 "tab": render_tab(nodes, width=args.width, capo=preview_capo),
             }
         )

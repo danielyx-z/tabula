@@ -129,6 +129,7 @@ def transcribe_audio(
     quantize: bool = False,
     grid: int = 8,
     timeout: int = 900,
+    on_fallback=None,
 ) -> dict[str, Any]:
     """Transcribe ``audio_path`` to ``output_midi`` with local MuScriptor.
 
@@ -197,6 +198,11 @@ def transcribe_audio(
         )
         if not (out_of_memory and attempt + 1 < len(attempts)):
             break
+        if on_fallback is not None:
+            try:
+                on_fallback("cpu")  # tell the UI the take is now on the CPU
+            except Exception:  # noqa: BLE001 - a status hook must never fail the take
+                pass
 
     assert result is not None
     if result.returncode != 0 or not output.is_file():

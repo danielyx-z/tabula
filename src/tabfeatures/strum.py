@@ -84,9 +84,26 @@ def cascade(
     return float(cov / np.sqrt(vx * vt)), float(cov / vx), band_times
 
 
-def is_downstroke(audio: np.ndarray, sr: int, when: float, notes: int) -> dict | None:
+# (min slope s/octave, min correlation, min band span s).  "normal" is the
+# default; "low" marks only unmistakable strums, "high" also slight ones.
+PRESETS: dict[str, tuple[float, float, float]] = {
+    "low": (0.0085, 0.62, 0.007),
+    "normal": (MIN_SLOPE, MIN_CORRELATION, MIN_BAND_SPAN),
+    "high": (0.0065, 0.52, 0.003),
+}
+DEFAULT_PRESET = "normal"
+
+
+def is_downstroke(
+    audio: np.ndarray,
+    sr: int,
+    when: float,
+    notes: int,
+    preset: str = DEFAULT_PRESET,
+) -> dict | None:
     if notes < MIN_NOTES:
         return None
+    min_slope, min_correlation, min_span = PRESETS.get(preset, PRESETS[DEFAULT_PRESET])
     result = cascade(audio, sr, when)
     if result is None:
         return None
@@ -97,10 +114,10 @@ def is_downstroke(audio: np.ndarray, sr: int, when: float, notes: int) -> dict |
     monotonic = bool((steps >= -BAND_SLACK).all())
     span = band_times[-1] - band_times[0]
     if (
-        slope >= MIN_SLOPE
-        and correlation >= MIN_CORRELATION
+        slope >= min_slope
+        and correlation >= min_correlation
         and monotonic
-        and span >= MIN_BAND_SPAN
+        and span >= min_span
     ):
         return {
             "direction": "down",
@@ -115,6 +132,7 @@ def detect_strums(
     audio_path: str,
     chords: list[tuple[float, int]],
     sr: int = 22050,
+    preset: str = DEFAULT_PRESET,
 ) -> dict[int, dict]:
     """``{index into chords: info}`` for chords that are clear downstrokes.
 
@@ -125,7 +143,7 @@ def detect_strums(
     audio, _ = librosa.load(audio_path, sr=sr, mono=True)
     out: dict[int, dict] = {}
     for index, (when, count) in enumerate(chords):
-        info = is_downstroke(audio, sr, when, count)
+        info = is_downstroke(audio, sr, when, count, preset)
         if info:
             out[index] = info
     return out

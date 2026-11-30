@@ -517,7 +517,7 @@ def run_stage_stitch(args: argparse.Namespace, out: Path, grid_ticks: int) -> di
     # come from the audio.  Best effort; never blocks the take.
     strokes: dict[int, str] = {}
     strum_count = 0
-    if not args.no_strum:
+    if args.strum != "off" and not args.no_strum:
         try:
             by_onset: dict[int, int] = {}
             for note in final_notes:
@@ -531,7 +531,7 @@ def run_stage_stitch(args: argparse.Namespace, out: Path, grid_ticks: int) -> di
                     (tick_to_seconds(strum_pm, t) - offset, by_onset[t])
                     for t in chord_ticks
                 ]
-                found = detect_strums(args.audio, chords)
+                found = detect_strums(args.audio, chords, preset=args.strum)
                 strokes = {chord_ticks[i]: info["direction"] for i, info in found.items()}
                 strum_count = len(strokes)
             print(
@@ -838,9 +838,15 @@ def build_parser() -> argparse.ArgumentParser:
         help="allow H/P inference at chord onsets (off by default)",
     )
     parser.add_argument(
+        "--strum",
+        choices=("off", "low", "normal", "high"),
+        default="normal",
+        help="downstroke detection sensitivity (default: normal; off skips it)",
+    )
+    parser.add_argument(
         "--no-strum",
         action="store_true",
-        help="skip downstroke detection from the recording",
+        help="same as --strum off",
     )
     parser.add_argument(
         "--articulations",

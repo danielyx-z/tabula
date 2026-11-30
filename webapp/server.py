@@ -331,6 +331,17 @@ def _parse_dead_threshold(value: str) -> float | None:
     return threshold
 
 
+STRUM_CHOICES = ("off", "low", "normal", "high")
+
+
+def _parse_strum(value: str) -> str:
+    """Downstroke detection sensitivity chosen in Advanced."""
+    raw = str(value or "").strip().lower() or "normal"
+    if raw not in STRUM_CHOICES:
+        raise ValueError("Downstroke sensitivity must be Off, Low, Normal or High.")
+    return raw
+
+
 def _local_transcribe(
     audio_path: Path,
     out_path: Path,
@@ -338,6 +349,7 @@ def _local_transcribe(
     *,
     quantize: bool = MUSCRIPTOR_QUANTIZE,
     grid: int = MUSCRIPTOR_GRID,
+    on_fallback=None,
 ) -> None:
     """Run the local small MuScriptor model, preserving the tempo map."""
     transcribe_audio(
@@ -348,6 +360,7 @@ def _local_transcribe(
         quantize=quantize,
         grid=grid,
         timeout=CONVERT_TIMEOUT,
+        on_fallback=on_fallback,
     )
 
 
@@ -1047,6 +1060,7 @@ def _stitch_argv(
     capo: str = "auto",
     force: bool = False,
     dead_threshold: float | None = None,
+    strum: str = "normal",
 ) -> list[str]:
     """Argument list for one ``stitch_tab.py`` stage."""
     argv = [
@@ -1076,6 +1090,7 @@ def _stitch_argv(
             dead_threshold = DEAD_THRESHOLD
         if dead_threshold:
             argv += ["--dead-threshold", str(dead_threshold)]
+        argv += ["--strum", strum]
     return argv
 
 
@@ -1274,6 +1289,7 @@ def _convert_job(
     quantize: bool,
     quantize_grid: int,
     dead_threshold: float | None,
+    strum: str = "normal",
 ) -> dict:
     """Run one accepted take; return the result payload or raise ``JobFailed``.
 
@@ -1350,6 +1366,18 @@ def _convert_job(
                         guitar=guitar,
                         quantize=quantize,
                         grid=quantize_grid,
+                        on_fallback=lambda _device: _write_job_progress(
+                            job_dir,
+                            {
+                                "stage": "transcribe",
+                                "device": "cpu",
+                                "message": (
+                                    "The GPU is busy, so MuScriptor is "
+                                    "transcribing on the CPU. This is slower."
+                                ),
+                                "tab": "",
+                            },
+                        ),
                     )
                 except MuscriptorUnavailable as exc:
                     raise MuscriptorUnavailable(str(exc)) from exc
@@ -1543,6 +1571,7 @@ def _convert_job(
                     title=title,
                     capo=capo,
                     dead_threshold=dead_threshold,
+                    strum=strum,
                 ),
                 cwd=str(REPO),
                 stdout=stitch_log,
@@ -1659,6 +1688,7 @@ def convert(
     beam: str = Form(""),
     quantize: str = Form("off"),
     dead_threshold: str = Form(""),
+    strum: str = Form("normal"),
     job_id: str = Form(""),
 ):
     if not CHECKPOINT.exists():
@@ -1690,6 +1720,7 @@ def convert(
             beam_size = 1 if fast_mode else 4
         quantize_enabled, quantize_grid = _parse_quantize(quantize)
         dead_threshold_value = _parse_dead_threshold(dead_threshold)
+        strum_value = _parse_strum(strum)
         if str(url or "").strip():
             link = _validate_url(url)
     except ValueError as exc:
@@ -1822,6 +1853,7 @@ def convert(
             quantize=quantize_enabled,
             quantize_grid=quantize_grid,
             dead_threshold=dead_threshold_value,
+            strum=strum_value,
         )
 
     try:
@@ -1860,6 +1892,7 @@ def job_status(job_id: str):
         "id": payload.get("id", job_id),
         "state": payload.get("state", job_queue.ERROR),
         "queue_position": payload.get("queue_position"),
+        "eta_seconds": payload.get("eta_seconds"),
         "message": payload.get("message", ""),
         "result": payload.get("result"),
         "error": payload.get("error"),
