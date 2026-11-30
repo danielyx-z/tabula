@@ -671,18 +671,22 @@ def build_gp5(
         _rebuild_rests(voice, grid)
 
         for offset, chord_name in chord_plan.get(number - 1, []):
+            # ``offset`` is the onset's distance from the measure start.
             tick = GP_START + start + offset
-            target = next(
-                (
-                    beat
-                    for beat in voice.beats
-                    if beat.start >= tick
-                    and beat.status == gp.BeatStatus.normal
-                    and beat.start < GP_START + start + length
-                ),
-                None,
+            candidates = [
+                beat
+                for beat in voice.beats
+                if beat.status == gp.BeatStatus.normal
+                and beat.start < GP_START + start + length
+            ]
+            target = min(
+                candidates,
+                key=lambda beat: (abs(beat.start - tick), beat.start),
+                default=None,
             )
-            if target is None:
+            # Earliest beat that carries the chord: never one past the onset's
+            # own grid cell.
+            if target is None or abs(target.start - tick) > grid:
                 continue
             # A name-only chord: no fingering diagram, just the label.
             target.effect.chord = gp.Chord(

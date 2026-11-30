@@ -418,9 +418,14 @@ is off by default; enable it only if memory becomes tight.
   10/59 with 6.5). Synthetic recall is about 8 of 15 cascades. alphaTab
   and PyGuitarPro read the two stroke bytes in opposite order: write
   PyGuitarPro `up` to get alphaTab's downstroke arrow.
-  `tabfeatures/chords.py` writes name-only chord labels per half bar from a
-  small vocabulary (major, minor, 7, maj7, m7; every chord tone present, a
-  seventh clearly played, slash only for a 3rd/5th in the bass). Renaming a
+  `tabfeatures/chords.py` writes name-only chord labels from a small
+  vocabulary (major, minor, 7, maj7, m7; every chord tone present, a seventh
+  clearly played, slash only for a 3rd/5th in the bass). It reads attack by
+  attack: a segment absorbs following attacks while they still make one chord
+  with the same root (<= one bar), is labelled only with >= 2 separate
+  attacks, and the label sits on the segment's EARLIEST attack; a repeated
+  name is not labelled again. (The old fixed half-bar windows put "B" on a
+  later chord although the same notes had already been played.) Renaming a
   take rewrites the GP5 title as ASCII (a non-ASCII title corrupts the file).
 - **Bar-line ties / leading-bar trim** — the GP5 writer never re-strikes a
   note. Each MIDI note is one attack at its own tick. A note that rings across

@@ -1,7 +1,7 @@
 """Chord names for the score: one label per half bar, from the notes played.
 
-This is a labelling aid, not harmonic analysis.  For each window (two beats,
-or a whole bar in 3/x and shorter metres) the pitch classes are weighted by
+This is a labelling aid, not harmonic analysis.  Attacks are grouped into
+segments that still make one chord; the pitch classes are weighted by
 duration, the lowest note counts extra, and the best-fitting chord template
 wins.  A window is left unlabelled when nothing fits well, and a label that is
 the same as the previous one is not repeated.
@@ -81,11 +81,17 @@ def name_chord(notes: Iterable[tuple[int, int]]) -> str | None:
     return label
 
 
-def window_length(numerator: int, denominator: int) -> int:
-    """Chord-window size in ticks: two beats, or a whole short bar."""
-    beat = int(4 * PPQ / denominator)
-    bar = beat * numerator
-    return bar if numerator <= 3 else beat * 2
+def _root(name: str) -> str:
+    return name[:2] if name[1:2] in ("#", "b") else name[:1]
+
+
+def _weighted(notes: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    # A held note counts for at most one beat, so a long bass note does not
+    # outvote the arpeggio above it.
+    return [(pitch, min(dur, PPQ)) for pitch, dur in notes]
+
+
+MIN_ATTACKS = 2        # a chord needs at least two separate attacks as evidence
 
 
 def chord_labels(
@@ -94,31 +100,63 @@ def chord_labels(
 ) -> dict[int, list[tuple[int, str]]]:
     """``{measure_index: [(offset_ticks_in_measure, name), ...]}``.
 
+    The score is read attack by attack.  A segment starts at an attack and
+    keeps absorbing the next attacks for as long as the notes so far still make
+    one chord with the same root (at most one bar long); it is labelled only if
+    it holds at least ``MIN_ATTACKS`` separate attacks, and the label goes on
+    its *earliest* attack.  A label is not repeated when the next segment has
+    the same name.  That puts "B" where the B notes first appear, and leaves a
+    single block chord, which proves nothing about the harmony, unlabelled.
+
     ``records`` need ``t``, ``dur`` and ``pitch``; dead notes are ignored.
     ``plan`` is the ``(start, length, numerator, denominator)`` measure plan
     on the same tick scale as the records.
     """
     pitched = [r for r in records if r.get("kind", "note") != "dead"]
+    attacks: dict[int, list[tuple[int, int]]] = {}
+    for r in pitched:
+        attacks.setdefault(int(r["t"]), []).append((int(r["pitch"]), int(r["dur"])))
+    ticks = sorted(attacks)
+    starts = [entry[0] for entry in plan]
+
+    def bar_length(tick: int) -> int:
+        from bisect import bisect_right
+
+        index = max(0, min(bisect_right(starts, tick) - 1, len(plan) - 1))
+        return int(plan[index][1]) if plan else 4 * PPQ
+
+    labels: list[tuple[int, str]] = []
+    i = 0
+    while i < len(ticks):
+        limit = bar_length(ticks[i])
+        notes = list(attacks[ticks[i]])
+        segment = [ticks[i]]
+        name = None
+        j = i + 1
+        while j < len(ticks) and ticks[j] - ticks[i] < limit:
+            trial = notes + attacks[ticks[j]]
+            trial_name = name_chord(_weighted(trial))
+            if trial_name is None:
+                break
+            if name is not None and _root(trial_name) != _root(name):
+                break
+            notes, name = trial, trial_name
+            segment.append(ticks[j])
+            j += 1
+        if len(segment) >= MIN_ATTACKS and name is not None:
+            labels.append((segment[0], name))
+            i = j
+        else:
+            i += 1
+
     out: dict[int, list[tuple[int, str]]] = {}
     previous: str | None = None
-    for index, (start, length, numerator, denominator) in enumerate(plan):
-        win = max(1, window_length(numerator, denominator))
-        offset = 0
-        while offset < length:
-            lo, hi = start + offset, min(start + offset + win, start + length)
-            sounding = []
-            for r in pitched:
-                a, b = r["t"], r["t"] + r["dur"]
-                if a >= hi or b <= lo:
-                    continue
-                # Only notes *struck* in the window define it; a long ring
-                # from the previous window must not relabel this one.
-                if a < lo:
-                    continue
-                sounding.append((int(r["pitch"]), min(b, hi) - max(a, lo)))
-            name = name_chord(sounding)
-            if name and name != previous:
-                out.setdefault(index, []).append((offset, name))
-                previous = name
-            offset += win
+    from bisect import bisect_right
+
+    for tick, name in labels:
+        if name == previous:
+            continue
+        previous = name
+        index = max(0, min(bisect_right(starts, tick) - 1, len(plan) - 1))
+        out.setdefault(index, []).append((tick - starts[index], name))
     return out
