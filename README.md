@@ -1,7 +1,7 @@
 # Tabula
 
 
-I'd frequently listen to guitar covers on Youtube but many would have paid or no sheets, so I built this to help me transcribe audio into guitar tabs. A live [Demo](https://tabula.yuxuanz.xyz) is hosted on my GPU, but it may return OOM if I'm training other models at the time.
+I'd frequently listen to guitar covers on Youtube but many would have paid or no sheets, so I built this to help me transcribe audio into guitar tabs. A live [Demo](https://tabula.yuxuanz.xyz) is hosted on my own PC with Cloudflare and Caddy. I use my GPU often, so the transcription may fallback to CPU (which takes a bit longer.)
 
 ### Comparison Against Leading Models (Songscription (paid), Klang.io (paid), Muscriptor (free))
 **Original Audio:** *Lover Girl* by Laufey, played by matthewnjee on YouTube
@@ -10,7 +10,7 @@ https://github.com/user-attachments/assets/1c53f549-2176-48d3-8766-60d2aff74caf
 
 **Tabula** Correctly identifies dead notes with guitar-tuned transcription :)
 
-https://github.com/user-attachments/assets/b8bcb013-845f-485a-9496-07aff17de8b7
+https://github.com/user-attachments/assets/a924ca8c-54b0-4307-ab9a-ed669d544e36
 
 **Songscription** Timing is overall the cleanest, but doesn't detect dead notes
 
@@ -39,26 +39,6 @@ A small T5 encoder-decoder (2.79M params) reads symbolic MIDI note events (`NOTE
 In the workbench you can play the tab against the source recording: one slider blends the source audio with a MIDI render of the tab (80% MIDI by default), both on the same audio clock as the cursor. Chord names are a toggle, the score always scrolls with the playhead, and tempo marks are filtered in the toolbar. Takes have their own address (`/?job=<id>`) and are kept for a day.
 
 Time is quantised to a 20-tick grid at PPQ 960. `TIME_SHIFT` is compositional with 11 values (20–3840 ticks).
-
-
-### Running it
-```bash
-python3 -m venv .venv && .venv/bin/pip install -r requirements.txt -r webapp/requirements-web.txt
-.venv/bin/python -m webapp.server --host 127.0.0.1 --port 8000
-```
-Needs the tab checkpoint (`runs/finetune_t5_guitarset/best`), `vocab/canonical.json`, a local MuScriptor (`muscriptor` on `PATH` or `TABULA_MUSCRIPTOR_BIN`), ffmpeg and FluidSynth. If the GPU is full the pipeline falls back to the CPU, slower but it finishes. `deploy/` has the Caddy + Cloudflare tunnel setup behind the public demo; `TABULA_*` environment variables are listed in `deploy/README.md`.
-
-### Layout
-| Path | What |
-| --- | --- |
-| `src/model`, `src/tablature` | T5 model, training, tokenizer, playability and chord shapes |
-| `src/tabfeatures` | audio analysis: dead notes, H/P, strums, chords, Guitar Pro export |
-| `src/transcribe` | MuScriptor wrapper |
-| `src/corpus`, `scripts/preprocess_*.py` | corpus parsing and dataset building |
-| `scripts/midi2tab.py`, `scripts/stitch_tab.py` | the two pipeline stages the server runs |
-| `webapp/` | FastAPI server, job queue, alphaTab front end, dead-note labeller |
-| `docs/` | formats, data contract, labelling, stitching, cluster notes |
-
 
 ### Other notes
 Training corpus: GuitarSet (360 tracks, 62k notes, split by performance).
