@@ -7,21 +7,21 @@ I'd frequently listen to guitar covers on Youtube but many would have paid or no
 
 https://github.com/user-attachments/assets/1c53f549-2176-48d3-8766-60d2aff74caf
 
-**Tabula** Correctly identifies dead notes with guitar-tuned transcription :)
+**Tabula**: Correctly identifies dead notes with guitar-tuned transcription :)
 
 https://github.com/user-attachments/assets/683409c2-2451-4639-9fb9-d870d4d1912d
 
-**Songscription** Timing is overall the cleanest, but doesn't detect dead notes
+**Songscription**: Timing is overall the cleanest, but doesn't detect dead notes
 
 https://github.com/user-attachments/assets/58a79516-ab12-4169-a119-5717edb3888e
 
-**Klang.io** Fails to identify dead notes and excessively simplifies the tab
+**Klang.io**: Fails to identify dead notes and excessively simplifies the tab
 
 https://github.com/user-attachments/assets/0290b27f-cfa7-4730-ad33-2c6129cc495e
 
-**MuScriptor** Output is illegible
+**MuScriptor**: Output is illegible
 
-<img width="1483" height="1009" alt="muscriptorimage" src="https://github.com/user-attachments/assets/a12ca3ce-4700-4a97-8605-7d526d0b1bd7" />
+<img width="1000" height="680" alt="muscriptorimage" src="https://github.com/user-attachments/assets/a12ca3ce-4700-4a97-8605-7d526d0b1bd7" />
 
 
 Overall, Songscription is the best out of the available models, but it is not tailored for guitar tablature. Only Tabula correctly identifies the percussive dead-notes at the beginning of the song. 
