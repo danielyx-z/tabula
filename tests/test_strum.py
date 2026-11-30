@@ -44,12 +44,20 @@ def test_a_low_to_high_cascade_is_a_downstroke(tmp_path: Path) -> None:
 
 
 @pytest.mark.skipif(shutil.which("fluidsynth") is None, reason="needs FluidSynth")
-def test_block_chords_and_upstrokes_are_not_marked(tmp_path: Path) -> None:
+def test_a_slight_low_to_high_cascade_is_marked(tmp_path: Path) -> None:
     from tabfeatures.strum import is_downstroke
 
-    for stagger, reverse in ((0.0, False), (0.04, True)):
-        audio, sr, when = _render(tmp_path, stagger=stagger, reverse=reverse)
-        assert is_downstroke(audio, sr, when, 5) is None
+    audio, sr, when = _render(tmp_path, stagger=0.012, reverse=False)
+    found = is_downstroke(audio, sr, when, 5)
+    assert found is not None and found["direction"] == "down"
+
+
+@pytest.mark.skipif(shutil.which("fluidsynth") is None, reason="needs FluidSynth")
+def test_block_chords_are_not_marked(tmp_path: Path) -> None:
+    from tabfeatures.strum import is_downstroke
+
+    audio, sr, when = _render(tmp_path, stagger=0.0, reverse=False)
+    assert is_downstroke(audio, sr, when, 5) is None
 
 
 def test_two_note_chords_are_never_a_strum() -> None:

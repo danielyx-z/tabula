@@ -385,14 +385,20 @@ is off by default; enable it only if memory becomes tight.
 - **MIDI writer overlap** — `write_tab_midi` ends each note at the next
   same-pitch onset on its string track. A 20-tick overlap used to make a MIDI
   reader end the *second* note at the first note-off (15 ms notes).
-- **Strokes / chords** — `tabfeatures/strum.py` marks *downstrokes* only (a
-  low-to-high cascade in the recording's spectrum; MuScriptor puts a chord on
-  one instant so the MIDI has no cascade). Upstrokes cannot be separated from
-  block chords reliably, so they are not marked. alphaTab and PyGuitarPro read
-  the two stroke bytes in opposite order: write PyGuitarPro `up` to get
-  alphaTab's downstroke arrow. `tabfeatures/chords.py` writes name-only chord
-  labels per half bar. Renaming a take rewrites the GP5 title as ASCII (a
-  non-ASCII title corrupts the file).
+- **Strokes / chords** — `tabfeatures/strum.py` marks a chord as a downstroke
+  when its strings start in a low-to-high cascade in the recording's spectrum
+  (MuScriptor puts a chord on one instant so the MIDI has no cascade). It is
+  deliberately sensitive: slope >= 5.5 ms/octave, r >= 0.45, and the low /
+  middle / high thirds of the spectrum must start in order (1.5 ms slack).
+  Upstrokes cannot be told apart (rendered upstrokes read as a weaker
+  low-to-high cascade too), so any cascade is called a downstroke; block
+  chords were never marked on renders. Valentine: 16 of 59 chords. alphaTab
+  and PyGuitarPro read the two stroke bytes in opposite order: write
+  PyGuitarPro `up` to get alphaTab's downstroke arrow.
+  `tabfeatures/chords.py` writes name-only chord labels per half bar from a
+  small vocabulary (major, minor, 7, maj7, m7; every chord tone present, a
+  seventh clearly played, slash only for a 3rd/5th in the bass). Renaming a
+  take rewrites the GP5 title as ASCII (a non-ASCII title corrupts the file).
 - **Bar-line ties / leading-bar trim** — the GP5 writer never re-strikes a
   note. Each MIDI note is one attack at its own tick. A note that rings across
   a bar line used to be cut at the bar (a 360-tick note became 120), which read

@@ -7,17 +7,19 @@ the thick (low) strings first and the thin (high) ones last.
 
 For each chord of three or more notes, the short-time spectrum around the
 attack is examined.  Every frequency bin gets an onset time (the flux-weighted
-mean time of its energy increase), and those times are regressed against
-log-frequency.  A cascade that climbs from low to high pitch gives a clearly
-positive, well-correlated slope: marked as a downstroke.
+mean time of its energy increase).  A chord is marked when
 
-What this deliberately does *not* do is mark upstrokes.  Measured on rendered
-nylon-guitar chords, a block chord already has a small positive slope (low
-strings speak slowly), a downstroke a large one, and an upstroke lands between
-the two, so up and block cannot be separated reliably from one recording.
-A wrong arrow is worse than none, so only a clear low-to-high cascade is
-marked.  Measured on those renders: a 20-30 ms cascade is found about 85% of the
-time, a 10 ms one rarely, and block chords and upstrokes were never marked.
+* those times climb with pitch (a positive, correlated slope against
+  log-frequency), and
+* the same holds band by band: the low, middle and high thirds of the spectrum
+  start in that order (monotonic, with 1.5 ms of slack for measurement noise).
+
+The thresholds are loose on purpose: a chord that is "a bit cascaded", as long
+as it runs low to high, is marked.  Upstrokes cannot be told from downstrokes
+this way (on rendered nylon-guitar chords an upstroke reads as a weaker
+low-to-high cascade too, because the strings' attacks differ in speed), so a
+cascaded chord is called a downstroke, which is by far the common case.  Block
+chords were not marked on those renders.
 """
 
 from __future__ import annotations
@@ -31,13 +33,18 @@ N_FFT = 512
 HOP = 32
 FMIN = 150.0
 FMAX = 3500.0
-MIN_SLOPE = 0.0072    # seconds per octave of pitch
-MIN_CORRELATION = 0.58
+MIN_SLOPE = 0.0055    # seconds per octave of pitch
+MIN_CORRELATION = 0.45
+BANDS = 3
+BAND_SLACK = 0.0015   # seconds a band may start "early" and still count as monotonic
+MIN_BAND_SPAN = 0.003
 MIN_BINS = 6
 
 
-def cascade(audio: np.ndarray, sr: int, when: float) -> tuple[float, float] | None:
-    """``(correlation, slope seconds/octave)`` of onset time vs frequency."""
+def cascade(
+    audio: np.ndarray, sr: int, when: float
+) -> tuple[float, float, list[float]] | None:
+    """``(correlation, slope s/octave, per-band onset times)`` low to high."""
     import librosa
 
     start = max(0, int(round((when - PRE) * sr)))
@@ -68,7 +75,13 @@ def cascade(audio: np.ndarray, sr: int, when: float) -> tuple[float, float] | No
     vt = np.average((t - mt) ** 2, weights=w)
     if vx <= 0 or vt <= 0:
         return None
-    return float(cov / np.sqrt(vx * vt)), float(cov / vx)
+    # Onset time of the low / middle / high third of the energy.
+    order = np.argsort(x)
+    cumulative = np.cumsum(w[order]) / w.sum()
+    edges = [int(np.searchsorted(cumulative, k / BANDS)) for k in range(1, BANDS)]
+    groups = [g for g in np.split(order, edges) if len(g)]
+    band_times = [float(np.average(t[g], weights=w[g])) for g in groups]
+    return float(cov / np.sqrt(vx * vt)), float(cov / vx), band_times
 
 
 def is_downstroke(audio: np.ndarray, sr: int, when: float, notes: int) -> dict | None:
@@ -77,12 +90,23 @@ def is_downstroke(audio: np.ndarray, sr: int, when: float, notes: int) -> dict |
     result = cascade(audio, sr, when)
     if result is None:
         return None
-    correlation, slope = result
-    if slope >= MIN_SLOPE and correlation >= MIN_CORRELATION:
+    correlation, slope, band_times = result
+    if len(band_times) < 2:
+        return None
+    steps = np.diff(band_times)
+    monotonic = bool((steps >= -BAND_SLACK).all())
+    span = band_times[-1] - band_times[0]
+    if (
+        slope >= MIN_SLOPE
+        and correlation >= MIN_CORRELATION
+        and monotonic
+        and span >= MIN_BAND_SPAN
+    ):
         return {
             "direction": "down",
             "correlation": round(correlation, 3),
             "slope_ms_per_octave": round(slope * 1000.0, 2),
+            "band_span_ms": round(span * 1000.0, 1),
         }
     return None
 
