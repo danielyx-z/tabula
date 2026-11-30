@@ -36,8 +36,6 @@ A small T5 encoder-decoder (2.79M params) reads symbolic MIDI note events (`NOTE
 
 **Pipeline:** audio → MuScriptor → MIDI → T5 → tab events → playability pass (string assignment, 3-fret hand span, common chord shapes, capo) → audio analysis (dead notes, hammer-ons/pull-offs, downstrokes) → Guitar Pro tab with chord names → export (PDF, MIDI, ASCII tab).
 
-In the workbench you can play the tab against the source recording: one slider blends the source audio with a MIDI render of the tab (80% MIDI by default), both on the same audio clock as the cursor. Chord names are a toggle, the score always scrolls with the playhead, and tempo marks are filtered in the toolbar. Takes have their own address (`/?job=<id>`) and are kept for a day.
-
 Time is quantised to a 20-tick grid at PPQ 960. `TIME_SHIFT` is compositional with 11 values (20–3840 ticks).
 
 ### Other notes
