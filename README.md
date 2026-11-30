@@ -1,6 +1,6 @@
 # Tabula
 
-I'd frequently listen to guitar covers on Youtube but many would have paid or no sheets, so I built this to help me transcribe audio into guitar tabs. A live [Demo](https://tabula.yuxuanz.xyz) is hosted on my own PC with Cloudflare and Caddy. I use my GPU often, so the transcription may fallback to CPU (which takes a bit longer.)
+I'd frequently listen to guitar covers on Youtube but the sheets would either not exist or be paid, so I built this to help me transcribe audio into guitar tabs. A live [Demo](https://tabula.yuxuanz.xyz) is hosted on my own PC with Cloudflare and Caddy. I use my GPU often, so the transcription may fallback to CPU (which takes a bit longer.)
 
 ### Comparison Against Leading Models (Songscription (paid), Klang.io (paid), Muscriptor (free))
 **Original Audio:** *Lover Girl* by Laufey, played by matthewnjee on YouTube
@@ -30,11 +30,9 @@ Klang.io transcription quality is technically correct, but it strips away the de
 
 
 ### How does it work?
-A small T5 encoder-decoder (2.79M params) reads symbolic MIDI note events (`NOTE_ON`, `NOTE_OFF`, `TIME_SHIFT`) and writes tablature events (`TAB`, `TIME_SHIFT`). A local web app wraps the model: paste a link (yt-dlp) or drop an audio file, MuScriptor transcribes it, and Tabula builds the tab.
+A small T5 encoder-decoder (2.79M params) reads symbolic MIDI note events (`NOTE_ON`, `NOTE_OFF`, `TIME_SHIFT`) and writes tablature events (`TAB`, `TIME_SHIFT`). A local web app wraps the model.
 
 **Pipeline:** audio → MuScriptor → MIDI → T5 → tab events → playability pass (string assignment, 3-fret hand span, common chord shapes, capo) → audio analysis (dead notes, hammer-ons/pull-offs, downstrokes) → Guitar Pro tab with chord names → export (PDF, MIDI, ASCII tab).
-
-Time is quantised to a 20-tick grid at PPQ 960. `TIME_SHIFT` is compositional with 11 values (20–3840 ticks).
 
 ### Other notes
 Training corpus: GuitarSet (360 tracks, 62k notes, split by performance).
@@ -46,6 +44,6 @@ Tabula is trained on clean, single-note lines and fingerstyle pieces. It does no
 See `docs/` for format specs, data contract, labelling workflow, cluster notes, and verification.
 
 
-This project is based on the paper **Fretting-Transformer: Encoder-Decoder Model for MIDI to Tablature Transcription**.
+This project is based on the paper *Fretting-Transformer: Encoder-Decoder Model for MIDI to Tablature Transcription*.
 
 
