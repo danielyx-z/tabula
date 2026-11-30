@@ -96,7 +96,9 @@ import { Mixer } from "/static/mixer.js?v=3";
   const MAX_AUDIO_BYTES = MAX_AUDIO_MB * 1024 * 1024;
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
-  const AUDIO_NAME = /\.(wav|flac|ogg|oga|mp3|m4a|aac|aif|aiff|opus|wma)$/i;
+  // Anything ffmpeg can decode: a YouTube download is usually .webm or .mp4, and
+// a phone recording .m4a or .3gp.  (Keep in sync with AUDIO_SUFFIXES in server.py.)
+  const AUDIO_NAME = /\.(wav|flac|ogg|oga|mp3|m4a|m4b|aac|aif|aiff|aifc|opus|wma|webm|weba|mka|mp4|3gp|caf|ac3|wv)$/i;
 
   // PDF export stays out of the initial page weight: the libraries are fetched
   // the first time the user asks for a PDF.
@@ -505,7 +507,7 @@ import { Mixer } from "/static/mixer.js?v=3";
       return "That file is empty.";
     }
     if (file.size > MAX_AUDIO_BYTES) {
-      return `That recording is larger than ${MAX_AUDIO_MB} MB.`;
+      return `That recording is ${formatBytes(file.size)}; the limit is ${MAX_AUDIO_MB} MB. Export it as MP3 or M4A, or trim it.`;
     }
     return "";
   }
@@ -514,9 +516,17 @@ import { Mixer } from "/static/mixer.js?v=3";
     const slot = slots[kind];
     const problem = validateFile(kind, file);
     if (problem) {
+      // Say it where the file was dropped, not only in the small status line:
+      // a rejected file used to leave the button greyed with no visible reason.
       setStatus(problem);
+      if (!slot.file) {
+        slot.row.classList.add("has-error");
+        slot.title.textContent = file.name || "That file";
+        slot.meta.textContent = problem;
+      }
       return false;
     }
+    slot.row.classList.remove("has-error");
 
     slot.file = file;
     slot.row.classList.add("has-file");
@@ -541,7 +551,7 @@ import { Mixer } from "/static/mixer.js?v=3";
     const slot = slots[kind];
     slot.file = null;
     slot.input.value = "";
-    slot.row.classList.remove("has-file", "is-dragging");
+    slot.row.classList.remove("has-file", "is-dragging", "has-error");
     slot.title.textContent = slot.defaultTitle;
     slot.title.removeAttribute("title");
     slot.meta.textContent = slot.defaultMeta;

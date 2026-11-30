@@ -125,8 +125,11 @@ MAX_CAPO = min(6, int(os.environ.get("TABULA_MAX_CAPO", "6")))
 PUBLIC = os.environ.get("TABULA_PUBLIC", "0") != "0"
 
 AUDIO_SUFFIXES = {
-    ".wav", ".flac", ".ogg", ".oga", ".mp3", ".m4a", ".aac",
-    ".aif", ".aiff", ".opus", ".wma",
+    ".wav", ".flac", ".ogg", ".oga", ".mp3", ".m4a", ".m4b", ".aac",
+    ".aif", ".aiff", ".aifc", ".opus", ".wma",
+    # Containers ffmpeg decodes (the video track is dropped): YouTube downloads
+    # and phone recordings.  Keep in sync with AUDIO_NAME in app.js.
+    ".webm", ".weba", ".mka", ".mp4", ".3gp", ".caf", ".ac3", ".wv",
 }
 MIDI_SUFFIXES = {".mid", ".midi"}
 

@@ -2497,3 +2497,10 @@ body.is-resizing-rail * {
   width: 72px;
   accent-color: var(--accent);
 }
+
+/* A rejected file is explained in the drop zone itself. */
+.pair-row.has-error .pair-meta {
+  color: var(--red);
+  white-space: normal;
+}
+.pair-row.has-error .pair-title { color: var(--ink-soft); }
