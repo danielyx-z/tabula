@@ -1,6 +1,5 @@
 # Tabula
 
-
 I'd frequently listen to guitar covers on Youtube but many would have paid or no sheets, so I built this to help me transcribe audio into guitar tabs. A live [Demo](https://tabula.yuxuanz.xyz) is hosted on my own PC with Cloudflare and Caddy. I use my GPU often, so the transcription may fallback to CPU (which takes a bit longer.)
 
 ### Comparison Against Leading Models (Songscription (paid), Klang.io (paid), Muscriptor (free))
@@ -10,7 +9,7 @@ https://github.com/user-attachments/assets/1c53f549-2176-48d3-8766-60d2aff74caf
 
 **Tabula** Correctly identifies dead notes with guitar-tuned transcription :)
 
-https://github.com/user-attachments/assets/a924ca8c-54b0-4307-ab9a-ed669d544e36
+https://github.com/user-attachments/assets/683409c2-2451-4639-9fb9-d870d4d1912d
 
 **Songscription** Timing is overall the cleanest, but doesn't detect dead notes
 
@@ -19,7 +18,6 @@ https://github.com/user-attachments/assets/58a79516-ab12-4169-a119-5717edb3888e
 **Klang.io** Fails to identify dead notes and excessively simplifies the tab
 
 https://github.com/user-attachments/assets/0290b27f-cfa7-4730-ad33-2c6129cc495e
-
 
 **MuScriptor** Output is illegible
 
