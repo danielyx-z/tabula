@@ -192,8 +192,8 @@ is off by default; enable it only if memory becomes tight.
   nine reviewed sessions including Valentine (noise 0.8 / dead 0.9; the
   previous 0.3 noise cutoff deleted a real note at 0.91). Held out, the
   pre-Valentine model called 5 of 697 real Valentine notes noise and missed 12
-  of 53 real noise notes, so keep labelling and retraining. The previous
-  model is in `data/models/dead_notes_prev_20261107`. `raw.mid` is untouched.
+  of 53 real noise notes, so keep labelling and retraining. The pre-Valentine
+  model has been deleted. `raw.mid` is untouched.
 - `webapp/templates/label.html`, `webapp/static/label.js` — piano-roll
   labeller; pitched is default, switch between dead/noise/ignore, click/box-select
   marks the active class. `ignore` stays pitched in the output but is excluded
