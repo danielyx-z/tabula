@@ -404,6 +404,14 @@ is off by default; enable it only if memory becomes tight.
   ("Moderate = 64") and any later mark that differs by >= 20 BPM from the last
   one shown (`TEMPO_SHOW_DELTA`). The tempo map is untouched and still drives
   the cursor.
+- **Server is audio-only** — `/api/convert` takes an audio upload or a link
+  (no MIDI upload; the old MIDI-only path and `webapp/gp5.py` are gone). The
+  job runs detect (parallel), MuScriptor, tab, provisional, align and stitch via
+  `_run_stage`. The page polls `/api/jobs/<id>/status.json`
+  (`tests/test_queue_eta.py` guards that route: losing it hangs every take).
+  Queued takes carry `eta_seconds`; the live preview says when MuScriptor or T5
+  fell back to the CPU. Downstroke sensitivity (`strum`: off/low/normal/high)
+  is an Advanced option.
 - **MIDI writer overlap** — `write_tab_midi` ends each note at the next
   same-pitch onset on its string track. A 20-tick overlap used to make a MIDI
   reader end the *second* note at the first note-off (15 ms notes).
