@@ -324,39 +324,64 @@ entirely with `--no-auto-hp`.
 * `--audio-extra-dead` — also insert unmatched audio onsets in classifier mode.
 * `--hp-max-gap-beats 0.35`, `--hp-max-interval 5`, `--ring-tolerance 40`.
 * `--hp-min-confidence 0.85`, `--no-hp-audio` — tune or disable the audio gate.
+* `--strum off|low|normal|high` — downstroke detection (see below); `--no-strum`
+  is `--strum off`.
+* `--drop-noise` — remove notes the classifier calls noise (the web app passes it).
 * `--no-auto-hp`, `--no-gp5`, `--keep-intermediate`.
 * `--onset-delta`, `--onset-wait`, `--window-before`, `--window-after` for the
   onset detector.
 
 ## GP5 contract
 
-The exporter is a feature-aware copy of the web app exporter.  It writes:
+`tabfeatures/gp5.py` writes:
 
 * the job's own `final.json` notes,
 * timing from the job's own `final.mid` (falling back to the supplied MIDI
   only if `final.mid` is absent),
-* the original tempo/time-signature map,
-* capo and standard tuning,
-* nylon guitar program 24,
+* the recording's tempo map: every change of 2 BPM or more is kept so the
+  score stays on the recording's clock (the player drives the cursor from the
+  recording, see below); the web page thins which tempo *labels* are drawn,
+* capo and standard tuning, nylon guitar program 24,
 * `NoteType.dead` for `x`,
-* `NoteEffect.hammer`, `slides`, `vibrato`, and `bend`.
+* `NoteEffect.hammer`, `slides`, `vibrato`, and `bend`,
+* chord names (`chords.py`), downstroke marks (`strum.py`) and bar-line ties.
 
 A voice cannot sound two notes on one string at once.  If `final.json` contains
 a sustained note and a later attack on the same string, the exporter ends the
 earlier note at that attack (and drops exact same-tick duplicates) so the
 written GP5 stays valid.  The count is reported as `gp5.overlap_trimmed`.
 
-The GP5 writer does not emit ties and never re-strikes a note.  Each MIDI note
-is one attack at its own tick; a note still sounding when a beat or bar line
-arrives simply ends there, because a beat cannot cross a measure.  Re-striking
-it would invent an attack the performance does not have.  A note that starts in
-the final grid step of a bar and rings past it is notated on the bar line.
-Leading measures with no performance are dropped so the score starts at the
-first bar containing notes.
+The writer never re-strikes a note: each MIDI note is one attack at its own
+tick.  A note that rings across a bar line is carried into the next bar with a
+real tie (an arc, no new attack) only if it keeps sounding at least an eighth
+note (`TIE_MIN_OVERHANG`, 480 ticks); a shorter overhang is cut at the bar.
+A note that starts in the final grid step of a bar and rings past it is
+notated on the bar line.  Leading measures with no performance are dropped.
 
-Tempo changes smaller than 10 BPM from the last retained tempo are suppressed
-when writing GP5.  MuScriptor emits small tempo drifts for expressive playing;
-these are not useful notation tempo changes and make the score look unstable.
+### Chord names
+
+Chords are read attack by attack: a segment absorbs the following attacks while
+they still make one chord with the same root (at most one bar), needs at least
+two separate attacks, and is labelled on its earliest attack.  The vocabulary is
+major, minor, 7, maj7 and m7; every chord tone must be played, a seventh must be
+clearly played, and a slash chord appears only for a 3rd or 5th in the bass.
+
+### Downstroke marks
+
+MuScriptor puts a chord on one instant, so the strum has to come from the
+recording: a chord is marked when its strings start in a clear low-to-high
+cascade in the spectrum (slope, correlation and monotonic low/middle/high bands;
+`--strum low|normal|high` picks the thresholds).  Upstrokes cannot be told
+apart, so any clear cascade is called a downstroke.
+
+## Player audio
+
+The web player mixes the source recording with a MIDI render of the tab on one
+audio clock (`webapp/static/mixer.js`).  The render (`midi.wav`) is built from a
+copy of `final.mid`: downstroked chords are strummed low string first, notes the
+tab no longer plays (`removed_notes.json`: dead notes, noise) are removed and
+each dead note is a single short muted hit.  It is shifted by the audio/MIDI
+alignment offset so both files share the recording's timeline.
 
 ## Tests
 

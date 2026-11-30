@@ -49,23 +49,12 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now caddy cloudflared
 ```
 
-## Quick tunnel (ephemeral, `*.trycloudflare.com`)
-
-If you don't have the DNS set up yet, use the old quick tunnel:
-
-```bash
-deploy/bin/cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8080
-```
-
-It prints a random `https://<words>.trycloudflare.com` URL. The old `cloudflared-quick.service` and the quick-tunnel logic in `public.sh` are kept for reference.
-
 ## Files
 
 | File | Purpose |
 |------|---------|
 | `Caddyfile` | Reverse proxy config (binds 127.0.0.1:8080, trusts loopback proxy) |
 | `cloudflared.service` | systemd unit for named tunnel |
-| `cloudflared-quick.service` | systemd unit for quick tunnel (legacy) |
 | `public.sh` | no-systemd start/stop/status for named tunnel |
 | `install.sh` | fetches Caddy + cloudflared binaries into `deploy/bin/` |
 | `tabula.service` | systemd unit for the uvicorn app |

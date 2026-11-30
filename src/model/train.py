@@ -249,7 +249,6 @@ def evaluate(
 
     device = accelerator.device
     pad_id = vocab[PAD_TOKEN]
-    eos_id = vocab[EOS_TOKEN]
     chunk_cfg = ChunkConfig(max_tokens=max_len)
 
     processed_counts: list[EvalCounts] = []

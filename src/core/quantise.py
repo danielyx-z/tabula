@@ -134,12 +134,6 @@ def encode_shifts(shifts: list[int]) -> list[str]:
     return tokens
 
 
-def decode_shifts(tokens: list[str]) -> list[int]:
-    """Decode TIME_SHIFT tokens back to tick shifts."""
-    return [token_to_shift(t) for t in tokens if t.startswith("TIME_SHIFT<")]
-
-
-
 def quantise_notes(
     notes: list[Note],
     grid: int = GRID,

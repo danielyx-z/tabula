@@ -44,10 +44,8 @@ if str(_EARLY_REPO / "src") not in sys.path:
     sys.path.insert(0, str(_EARLY_REPO / "src"))
 
 try:
-    from webapp.gp5 import build_gp5 as build_legacy_gp5
     from webapp import job_queue
 except ImportError:  # Allow ``python webapp/server.py`` as well as ``-m webapp.server``.
-    from gp5 import build_gp5 as build_legacy_gp5
     import job_queue
 
 from transcribe import MuscriptorUnavailable, default_model, transcribe_audio
@@ -364,23 +362,6 @@ def _local_transcribe(
     )
 
 
-def _run_conversion(command: list[str]) -> subprocess.CompletedProcess:
-    env = os.environ.copy()
-    src = str(REPO / "src")
-    existing = env.get("PYTHONPATH", "")
-    env["PYTHONPATH"] = src + (os.pathsep + existing if existing else "")
-    env.setdefault("PYTHONUNBUFFERED", "1")
-    with CONVERT_LOCK:
-        return subprocess.run(
-            command,
-            cwd=str(REPO),
-            env=env,
-            text=True,
-            capture_output=True,
-            timeout=CONVERT_TIMEOUT,
-        )
-
-
 def _error(message: str, status: int = 400, detail: str | None = None):
     payload = {"error": message}
     if detail:
@@ -546,7 +527,7 @@ def _write_job_progress(job_dir: Path, payload: dict) -> None:
     tmp.replace(path)
 
 
-def _conversion_error_message(log: str, audio_mode: bool) -> str:
+def _conversion_error_message(log: str) -> str:
     lowered = log.lower()
     if "match rate" in lowered:
         match = re.search(
@@ -558,7 +539,7 @@ def _conversion_error_message(log: str, audio_mode: bool) -> str:
                 f"{match.group(1)}% (needs {match.group(2)}%)."
             )
         return "The recording and MIDI do not line up."
-    if audio_mode and ("audio" in lowered or "ffmpeg" in lowered):
+    if "audio" in lowered or "ffmpeg" in lowered:
         return "The recording could not be read."
     return "The tab could not be built from this take."
 
@@ -1094,23 +1075,6 @@ def _stitch_argv(
     return argv
 
 
-def _midi2tab_argv(
-    midi_path: Path, out_dir: Path, *, beam: int, capo: str
-) -> list[str]:
-    return [
-        PYTHON, str(REPO / "scripts" / "midi2tab.py"), str(midi_path),
-        "--checkpoint", str(CHECKPOINT),
-        "--vocab", str(VOCAB),
-        "--out-dir", str(out_dir),
-        "--beam", str(beam),
-        "--max-fret", "6",
-        "--capo", capo,
-        "--max-capo", str(MAX_CAPO),
-        "--width", "120",
-        "--no-audio",
-    ]
-
-
 def _render_midi_audio(job_dir: Path, offset_sec: float) -> bool:
     """Render the tab's MIDI to ``midi.wav`` on the recording's timeline.
 
@@ -1187,35 +1151,52 @@ def _build_job_result(
     job_id: str,
     title: str,
     audio_name: str | None,
-    midi_name: str,
-    audio_mode: bool,
     exported: dict,
-    pipeline: dict | None,
+    pipeline: dict,
     started: float,
 ) -> dict:
     """Read the artifacts, write report.json and return the API payload."""
-    final_json = job_dir / "out" / "tabula" / "final.json"
-    report_json = job_dir / "out" / "tabula" / "report.json"
     try:
-        records = _load_notes(final_json)
-        report = _load_json(report_json)
+        records = _load_notes(job_dir / "out" / "tabula" / "final.json")
+        report = _load_json(job_dir / "out" / "tabula" / "report.json")
     except (OSError, ValueError) as exc:
         raise job_queue.JobFailed(
             "The conversion artifacts could not be read.", str(exc)
         ) from exc
 
-    capo = int(report.get("capo", 0))
     summary = _summary(report, records, exported, pipeline)
     files = {
         "audio": audio_name,
-        "midi": midi_name,
+        "midi": f"{Path(audio_name).stem}.mid" if audio_name else "transcribed.mid",
         "title": title,
     }
-    report_payload = dict(report)
-    report_payload["summary"] = summary
-    report_payload["files"] = files
-    if pipeline is not None:
-        report_payload["pipeline"] = pipeline
+    base = f"/api/jobs/{job_id}"
+    urls = {
+        "gp5": f"{base}/score.gp5",
+        "midi": f"{base}/final.mid",
+        "tab": f"{base}/final_tab.txt",
+        "report": f"{base}/report.json",
+        "audio": f"{base}/source.wav",
+    }
+
+    # The player mixes the recording with a MIDI render of the tab.
+    playback = None
+    offset = float((pipeline.get("alignment") or {}).get("applied_offset_sec") or 0.0)
+    if _render_midi_audio(job_dir, offset):
+        urls["midi_audio"] = f"{base}/midi.wav"
+        playback = {
+            "audio": urls["audio"],
+            "midi": urls["midi_audio"],
+            "lead": float(exported.get("trimmed_lead_seconds") or 0.0),
+        }
+
+    report_payload = {
+        **report,
+        "summary": summary,
+        "files": files,
+        "pipeline": pipeline,
+        **({"playback": playback} if playback else {}),
+    }
     try:
         (job_dir / "report.json").write_text(
             json.dumps(report_payload, indent=2, ensure_ascii=False) + "\n",
@@ -1226,47 +1207,54 @@ def _build_job_result(
             "The job report could not be written.", str(exc)
         ) from exc
 
-    elapsed = round(time.time() - started, 1)
-    base = f"/api/jobs/{job_id}"
-    urls = {
-        "gp5": f"{base}/score.gp5",
-        "midi": f"{base}/final.mid",
-        "tab": f"{base}/final_tab.txt",
-        "report": f"{base}/report.json",
-    }
-    playback = None
-    if audio_mode:
-        urls["audio"] = f"{base}/source.wav"
-        alignment = (pipeline or {}).get("alignment") or {}
-        offset = float(alignment.get("applied_offset_sec") or 0.0)
-        if _render_midi_audio(job_dir, offset):
-            urls["midi_audio"] = f"{base}/midi.wav"
-            playback = {
-                "audio": urls["audio"],
-                "midi": urls["midi_audio"],
-                "lead": float(exported.get("trimmed_lead_seconds") or 0.0),
-            }
     result = {
         "id": job_id,
         "title": title,
-        "capo": capo,
-        "elapsed": elapsed,
+        "capo": int(report.get("capo", 0)),
+        "elapsed": round(time.time() - started, 1),
         "files": files,
         "summary": summary,
         "urls": urls,
     }
     if playback:
         result["playback"] = playback
-        try:
-            stored = json.loads((job_dir / "report.json").read_text(encoding="utf-8"))
-            stored["playback"] = playback
-            (job_dir / "report.json").write_text(
-                json.dumps(stored, indent=2, ensure_ascii=False) + "\n",
-                encoding="utf-8",
-            )
-        except (OSError, ValueError):
-            pass
     return result
+
+
+def _timed_out() -> job_queue.JobFailed:
+    return job_queue.JobFailed(
+        "The conversion timed out.",
+        f"The take did not finish within {CONVERT_TIMEOUT} seconds.",
+    )
+
+
+def _run_stage(argv: list[str], log_path: Path) -> int:
+    """Run one pipeline step with its output in ``log_path``; return its exit code."""
+    with log_path.open("w", encoding="utf-8") as log:
+        try:
+            return subprocess.run(
+                argv,
+                cwd=str(REPO),
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                text=True,
+                timeout=CONVERT_TIMEOUT,
+            ).returncode
+        except subprocess.TimeoutExpired as exc:
+            raise _timed_out() from exc
+
+
+def _preparation_failure(exc: Exception) -> job_queue.JobFailed:
+    """Map an error from download / decode / transcription to a UI message."""
+    if isinstance(exc, MuscriptorUnavailable):
+        return job_queue.JobFailed("Local MuScriptor is not available.", str(exc))
+    if isinstance(exc, DownloadUnavailable):
+        return job_queue.JobFailed("Link downloads are not available.", str(exc))
+    if isinstance(exc, DownloadError):
+        return job_queue.JobFailed("The link could not be downloaded.", str(exc))
+    if isinstance(exc, (OSError, ValueError, RuntimeError)):
+        return job_queue.JobFailed(str(exc) or "The upload could not be saved.")
+    return job_queue.JobFailed("The upload could not be saved.", str(exc))
 
 
 def _convert_job(
@@ -1276,13 +1264,9 @@ def _convert_job(
     out_dir: Path,
     midi_path: Path,
     audio_path: Path | None,
-    normalized_audio: Path | None,
-    audio_mode: bool,
-    has_audio: bool,
-    has_midi: bool,
+    normalized_audio: Path,
     link: str,
     audio_name: str | None,
-    midi_original_name: str | None,
     capo: str,
     guitar: str,
     beam: int,
@@ -1293,144 +1277,109 @@ def _convert_job(
 ) -> dict:
     """Run one accepted take; return the result payload or raise ``JobFailed``.
 
-    The uploads are already saved and the job directory exists, so failures
-    here leave ``out/status.json`` behind for the polling UI.
+    The upload (or link) is already saved and the job directory exists, so
+    failures here leave ``out/status.json`` behind for the polling UI.
     """
     detect_proc: subprocess.Popen | None = None
     detect_log = None
     detect_cache: Path | None = None
     detect_cached = False
-    audio_digest = ""
-    midi_cache: Path | None = None
-    if audio_mode:
-        assert normalized_audio is not None
+
+    def abort_detect() -> None:
+        _stop_process(detect_proc)
+        if detect_log is not None and not detect_log.closed:
+            detect_log.close()
+
     try:
-        if audio_mode:
-            if has_audio:
-                source_audio = audio_path
-            else:
-                source_audio, audio_name = _download_audio(link, job_dir)
-            normalized_audio = _normalize_audio(source_audio, normalized_audio)
-            audio_digest = _file_digest(normalized_audio)
-            detect_signature = (
+        source_audio = audio_path
+        if source_audio is None:
+            source_audio, audio_name = _download_audio(link, job_dir)
+        normalized_audio = _normalize_audio(source_audio, normalized_audio)
+        audio_digest = _file_digest(normalized_audio)
+
+        # Onset detection runs alongside transcription and the tab decoder.
+        detect_key = hashlib.sha1(
+            (
                 f"{CACHE_VERSION}:{audio_digest}:"
                 "sr=22050:delta=0.05:wait=2:before=0.03:after=0.18"
+            ).encode("utf-8")
+        ).hexdigest()
+        detect_cache = _cache_file("audio_events", detect_key, ".json")
+        detect_cached = _cache_restore(detect_cache, out_dir / "audio_events.json")
+        if not detect_cached:
+            detect_log = (job_dir / "detect.log").open("w", encoding="utf-8")
+            detect_proc = subprocess.Popen(
+                _stitch_argv(
+                    "detect",
+                    normalized_audio=normalized_audio,
+                    midi_path=midi_path,
+                    out_dir=out_dir,
+                ),
+                cwd=str(REPO),
+                stdout=detect_log,
+                stderr=subprocess.STDOUT,
+                text=True,
             )
-            detect_key = hashlib.sha1(detect_signature.encode("utf-8")).hexdigest()
-            detect_cache = _cache_file("audio_events", detect_key, ".json")
-            if _cache_restore(detect_cache, out_dir / "audio_events.json"):
-                detect_cached = True
-            else:
-                detect_log = (job_dir / "detect.log").open("w", encoding="utf-8")
-                detect_proc = subprocess.Popen(
-                    _stitch_argv(
-                        "detect",
-                        normalized_audio=normalized_audio,
-                        midi_path=midi_path,
-                        out_dir=out_dir,
-                    ),
-                    cwd=str(REPO),
-                    stdout=detect_log,
-                    stderr=subprocess.STDOUT,
-                    text=True,
-                )
-            _write_job_progress(
-                job_dir,
-                {
-                    "stage": "audio",
-                    "message": (
-                        "Using cached audio analysis…"
-                        if detect_cached
-                        else (
-                            "Detecting note attacks…"
-                            if has_midi
-                            else "Transcribing with MuScriptor and detecting note attacks…"
-                        )
-                    ),
-                    "tab": "",
-                },
-            )
-        if not has_midi:
-            midi_signature = (
+        _write_job_progress(
+            job_dir,
+            {
+                "stage": "audio",
+                "message": (
+                    "Using cached audio analysis…"
+                    if detect_cached
+                    else "Transcribing with MuScriptor and detecting note attacks…"
+                ),
+                "tab": "",
+            },
+        )
+
+        midi_key = hashlib.sha1(
+            (
                 f"{CACHE_VERSION}:{audio_digest}:{MUSCRIPTOR_MODEL}:"
                 f"instrument={_guitar_instrument(guitar)}:"
                 f"quantize={int(quantize)}:grid={quantize_grid}"
-            )
-            midi_key = hashlib.sha1(midi_signature.encode("utf-8")).hexdigest()
-            midi_cache = _cache_file("muscriptor", midi_key, ".mid")
-            if not _cache_restore(midi_cache, midi_path):
-                try:
-                    _local_transcribe(
-                        normalized_audio,
-                        midi_path,
-                        guitar=guitar,
-                        quantize=quantize,
-                        grid=quantize_grid,
-                        on_fallback=lambda _device: _write_job_progress(
-                            job_dir,
-                            {
-                                "stage": "transcribe",
-                                "device": "cpu",
-                                "message": (
-                                    "The GPU is busy, so MuScriptor is "
-                                    "transcribing on the CPU. This is slower."
-                                ),
-                                "tab": "",
-                            },
-                        ),
-                    )
-                except MuscriptorUnavailable as exc:
-                    raise MuscriptorUnavailable(str(exc)) from exc
-                except RuntimeError as exc:
-                    raise RuntimeError(f"MuScriptor transcription failed: {exc}") from exc
-                _cache_store(midi_path, midi_cache)
+            ).encode("utf-8")
+        ).hexdigest()
+        midi_cache = _cache_file("muscriptor", midi_key, ".mid")
+        if not _cache_restore(midi_cache, midi_path):
+            try:
+                _local_transcribe(
+                    normalized_audio,
+                    midi_path,
+                    guitar=guitar,
+                    quantize=quantize,
+                    grid=quantize_grid,
+                    on_fallback=lambda _device: _write_job_progress(
+                        job_dir,
+                        {
+                            "stage": "transcribe",
+                            "device": "cpu",
+                            "message": (
+                                "The GPU is busy, so MuScriptor is "
+                                "transcribing on the CPU. This is slower."
+                            ),
+                            "tab": "",
+                        },
+                    ),
+                )
+            except RuntimeError as exc:
+                raise RuntimeError(f"MuScriptor transcription failed: {exc}") from exc
+            _cache_store(midi_path, midi_cache)
         # MuScriptor writes its notes shifted forward so bar 1 lands on tick 0
-        # and records the shift in a marker.  Fold it in once, for both a fresh
-        # transcription and an uploaded MIDI, so the tab opens on the
-        # recording's timeline instead of a phantom silent bar.
+        # and records the shift in a marker.  Fold it in once so the tab opens
+        # on the recording's timeline instead of a phantom silent bar.
         normalise_bar_offset(midi_path)
-    except MuscriptorUnavailable as exc:
-        _stop_process(detect_proc)
-        if detect_log is not None:
-            detect_log.close()
-        raise job_queue.JobFailed("Local MuScriptor is not available.", str(exc)) from exc
-    except DownloadUnavailable as exc:
-        _stop_process(detect_proc)
-        if detect_log is not None:
-            detect_log.close()
-        raise job_queue.JobFailed("Link downloads are not available.", str(exc)) from exc
-    except DownloadError as exc:
-        _stop_process(detect_proc)
-        if detect_log is not None:
-            detect_log.close()
-        raise job_queue.JobFailed("The link could not be downloaded.", str(exc)) from exc
-    except (OSError, ValueError, RuntimeError) as exc:
-        _stop_process(detect_proc)
-        if detect_log is not None:
-            detect_log.close()
-        raise job_queue.JobFailed(
-            str(exc) or "The upload could not be saved."
-        ) from exc
-    except Exception as exc:  # noqa: BLE001 - surfaced as a local error
-        _stop_process(detect_proc)
-        if detect_log is not None:
-            detect_log.close()
-        raise job_queue.JobFailed("The upload could not be saved.", str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001 - mapped to a UI message
+        abort_detect()
+        raise _preparation_failure(exc) from exc
 
-    if midi_original_name:
-        midi_name = midi_original_name
-    elif audio_name:
-        midi_name = f"{Path(audio_name).stem}.mid"
-    else:
-        midi_name = "transcribed.mid"
-    title = Path(audio_name or midi_name).stem or "Untitled take"
+    title = Path(audio_name or "transcribed").stem or "Untitled take"
     started = time.time()
 
-    tab_proc: subprocess.Popen | None = None
-    tab_log = None
-    if audio_mode:
-        tab_log = (job_dir / "tab.log").open("w", encoding="utf-8")
-        tab_proc = subprocess.Popen(
+    # Decode the tab first; the draft score can be published while the audio
+    # onset detector is still running.
+    try:
+        tab_rc = _run_stage(
             _stitch_argv(
                 "tab",
                 normalized_audio=normalized_audio,
@@ -1440,236 +1389,118 @@ def _convert_job(
                 capo=capo,
                 force=True,
             ),
-            cwd=str(REPO),
-            stdout=tab_log,
-            stderr=subprocess.STDOUT,
-            text=True,
+            job_dir / "tab.log",
         )
-        # Wait for the tab decoder first.  The draft score can be published
-        # while the audio onset detector is still running.
-        try:
-            tab_rc = tab_proc.wait(timeout=CONVERT_TIMEOUT)
-        except subprocess.TimeoutExpired as exc:
-            _stop_process(detect_proc)
-            _stop_process(tab_proc)
-            if detect_log is not None and not detect_log.closed:
-                detect_log.close()
-            if tab_log is not None:
-                tab_log.close()
-            raise job_queue.JobFailed(
-                "The conversion timed out.",
-                f"The take did not finish within {CONVERT_TIMEOUT} seconds.",
-            ) from exc
-        finally:
-            if tab_log is not None and not tab_log.closed:
-                tab_log.close()
-        if tab_rc != 0:
-            _stop_process(detect_proc)
-            if detect_log is not None and not detect_log.closed:
-                detect_log.close()
-            log = _log_tail(job_dir / "tab.log")
-            raise job_queue.JobFailed(
-                "The tab could not be built.", log or f"Exit code {tab_rc}"
-            )
+    except job_queue.JobFailed:
+        abort_detect()
+        raise
+    if tab_rc != 0:
+        abort_detect()
+        raise job_queue.JobFailed(
+            "The tab could not be built.",
+            _log_tail(job_dir / "tab.log") or f"Exit code {tab_rc}",
+        )
 
-        try:
-            progress_path = out_dir / "tabula" / "progress.json"
-            progress = _load_json(progress_path) if progress_path.is_file() else {}
-            if isinstance(progress, dict):
-                progress["duration"] = round(float(_audio_duration(normalized_audio)), 3)
-                _write_job_progress(job_dir, progress)
-        except Exception:  # noqa: BLE001 - draft metadata is optional
-            pass
+    try:
+        progress_path = out_dir / "tabula" / "progress.json"
+        progress = _load_json(progress_path) if progress_path.is_file() else {}
+        if isinstance(progress, dict):
+            progress["duration"] = round(float(_audio_duration(normalized_audio)), 3)
+            _write_job_progress(job_dir, progress)
+    except Exception:  # noqa: BLE001 - draft metadata is optional
+        pass
 
-        preview_log = (job_dir / "preview.log").open("w", encoding="utf-8")
-        try:
-            subprocess.run(
-                _stitch_argv(
-                    "provisional",
-                    normalized_audio=normalized_audio,
-                    midi_path=midi_path,
-                    out_dir=out_dir,
-                    title=title,
-                    capo=capo,
-                ),
-                cwd=str(REPO),
-                stdout=preview_log,
-                stderr=subprocess.STDOUT,
-                text=True,
-                timeout=CONVERT_TIMEOUT,
-            )
-        except (OSError, subprocess.TimeoutExpired):
-            pass
-        finally:
-            preview_log.close()
-
-        # Only now wait for the audio detector; the draft score is already
-        # available in progress.json.
-        if detect_cached:
-            detect_rc = 0
-        else:
-            try:
-                detect_rc = detect_proc.wait(timeout=CONVERT_TIMEOUT) if detect_proc else 1
-            except subprocess.TimeoutExpired as exc:
-                _stop_process(detect_proc)
-                if detect_log is not None and not detect_log.closed:
-                    detect_log.close()
-                raise job_queue.JobFailed(
-                    "The conversion timed out.",
-                    f"The take did not finish within {CONVERT_TIMEOUT} seconds.",
-                ) from exc
-            finally:
-                if detect_log is not None and not detect_log.closed:
-                    detect_log.close()
-        if detect_rc != 0:
-            log = _log_tail(job_dir / "detect.log")
-            raise job_queue.JobFailed(
-                "Audio analysis failed.", log or f"Exit code {detect_rc}"
-            )
-        if detect_cache is not None and not detect_cached:
-            _cache_store(out_dir / "audio_events.json", detect_cache)
-
-        align_log = (job_dir / "align.log").open("w", encoding="utf-8")
-        try:
-            align_result = subprocess.run(
-                _stitch_argv(
-                    "align",
-                    normalized_audio=normalized_audio,
-                    midi_path=midi_path,
-                    out_dir=out_dir,
-                ),
-                cwd=str(REPO),
-                stdout=align_log,
-                stderr=subprocess.STDOUT,
-                text=True,
-                timeout=CONVERT_TIMEOUT,
-            )
-        except subprocess.TimeoutExpired as exc:
-            align_log.close()
-            raise job_queue.JobFailed(
-                "The conversion timed out.",
-                f"The take did not finish within {CONVERT_TIMEOUT} seconds.",
-            ) from exc
-        finally:
-            if not align_log.closed:
-                align_log.close()
-        if align_result.returncode != 0:
-            log = _log_tail(job_dir / "align.log")
-            raise job_queue.JobFailed(
-                "Audio/MIDI alignment failed.",
-                log or f"Exit code {align_result.returncode}",
-            )
-
-        stitch_log = (job_dir / "stitch.log").open("w", encoding="utf-8")
-        try:
-            result = subprocess.run(
-                _stitch_argv(
-                    "stitch",
-                    normalized_audio=normalized_audio,
-                    midi_path=midi_path,
-                    out_dir=out_dir,
-                    title=title,
-                    capo=capo,
-                    dead_threshold=dead_threshold,
-                    strum=strum,
-                ),
-                cwd=str(REPO),
-                stdout=stitch_log,
-                stderr=subprocess.STDOUT,
-                text=True,
-                timeout=CONVERT_TIMEOUT,
-            )
-        except subprocess.TimeoutExpired as exc:
-            stitch_log.close()
-            raise job_queue.JobFailed(
-                "The conversion timed out.",
-                f"The take did not finish within {CONVERT_TIMEOUT} seconds.",
-            ) from exc
-        finally:
-            if not stitch_log.closed:
-                stitch_log.close()
-    else:
-        command = _midi2tab_argv(midi_path, out_dir, beam=beam, capo=capo)
-        try:
-            result = _run_conversion(command)
-        except subprocess.TimeoutExpired as exc:
-            raise job_queue.JobFailed(
-                "The conversion timed out.",
-                f"The take did not finish within {CONVERT_TIMEOUT} seconds.",
-            ) from exc
-        except OSError as exc:
-            raise job_queue.JobFailed(
-                "The conversion process could not start.", str(exc)
-            ) from exc
-
-    if result.returncode != 0:
-        log = (result.stderr or "") + ("\n" + result.stdout if result.stdout else "")
-        if audio_mode:
-            # The audio path redirects the child's output to stitch.log, so
-            # ``result.stdout`` is empty. Read the real message from the file,
-            # otherwise every stitch failure shows a bare "Exit code 1".
-            tail = _log_tail(job_dir / "stitch.log")
-            if tail:
-                log = f"{log}\n{tail}" if log.strip() else tail
-        log = log[-8000:].strip() or f"Exit code {result.returncode}"
-        raise job_queue.JobFailed(_conversion_error_message(log, audio_mode), log)
-
-    pipeline = None
-    if audio_mode:
-        final_json = out_dir / "tabula" / "final.json"
-        report_json = out_dir / "tabula" / "report.json"
-        final_mid = out_dir / "tabula" / "final.mid"
-        gp5_path = out_dir / "song.gp5"
-        tab_path = out_dir / "tab_with_features.txt"
-        pipeline_path = out_dir / "pipeline_report.json"
-        required = (final_json, report_json, final_mid, gp5_path, tab_path, pipeline_path)
-        missing = [str(path.name) for path in required if not path.exists()]
-        if missing:
-            raise job_queue.JobFailed(
-                "The conversion finished without its expected artifacts.",
-                f"Missing: {', '.join(missing)} in {out_dir}",
-            )
-        try:
-            pipeline = _load_json(pipeline_path)
-            exported = pipeline.get("gp5") or {}
-        except (OSError, ValueError) as exc:
-            raise job_queue.JobFailed(
-                "The pipeline report could not be read.", str(exc)
-            ) from exc
-    else:
-        final_json = out_dir / "final.json"
-        report_json = out_dir / "report.json"
-        final_mid = out_dir / "final.mid"
-        tab_path = out_dir / "final_tab.txt"
-        gp5_path = job_dir / "score.gp5"
-        if not final_json.exists() or not report_json.exists() or not final_mid.exists():
-            raise job_queue.JobFailed(
-                "The conversion finished without its expected artifacts.",
-                f"Missing one of final.json, report.json, final.mid in {out_dir}",
-            )
-        try:
-            records = _load_notes(final_json)
-            report = _load_json(report_json)
-            exported = build_legacy_gp5(
-                records,
-                final_mid,
-                gp5_path,
-                capo=int(report.get("capo", 0)),
+    try:  # the draft score is a nicety; ignore its failures
+        _run_stage(
+            _stitch_argv(
+                "provisional",
+                normalized_audio=normalized_audio,
+                midi_path=midi_path,
+                out_dir=out_dir,
                 title=title,
-            )
-        except Exception as exc:  # noqa: BLE001 - surface a useful local error
+                capo=capo,
+            ),
+            job_dir / "preview.log",
+        )
+    except job_queue.JobFailed:
+        pass
+
+    # Only now wait for the audio detector.
+    if not detect_cached:
+        try:
+            detect_rc = detect_proc.wait(timeout=CONVERT_TIMEOUT) if detect_proc else 1
+        except subprocess.TimeoutExpired as exc:
+            abort_detect()
+            raise _timed_out() from exc
+        finally:
+            if detect_log is not None and not detect_log.closed:
+                detect_log.close()
+        if detect_rc != 0:
             raise job_queue.JobFailed(
-                "The Guitar Pro tab could not be written.", str(exc)
-            ) from exc
+                "Audio analysis failed.",
+                _log_tail(job_dir / "detect.log") or f"Exit code {detect_rc}",
+            )
+        _cache_store(out_dir / "audio_events.json", detect_cache)
+
+    align_rc = _run_stage(
+        _stitch_argv(
+            "align",
+            normalized_audio=normalized_audio,
+            midi_path=midi_path,
+            out_dir=out_dir,
+        ),
+        job_dir / "align.log",
+    )
+    if align_rc != 0:
+        raise job_queue.JobFailed(
+            "Audio/MIDI alignment failed.",
+            _log_tail(job_dir / "align.log") or f"Exit code {align_rc}",
+        )
+
+    stitch_rc = _run_stage(
+        _stitch_argv(
+            "stitch",
+            normalized_audio=normalized_audio,
+            midi_path=midi_path,
+            out_dir=out_dir,
+            title=title,
+            capo=capo,
+            dead_threshold=dead_threshold,
+            strum=strum,
+        ),
+        job_dir / "stitch.log",
+    )
+    if stitch_rc != 0:
+        log = (_log_tail(job_dir / "stitch.log") or f"Exit code {stitch_rc}").strip()
+        raise job_queue.JobFailed(_conversion_error_message(log), log)
+
+    required = (
+        out_dir / "tabula" / "final.json",
+        out_dir / "tabula" / "report.json",
+        out_dir / "tabula" / "final.mid",
+        out_dir / "song.gp5",
+        out_dir / "tab_with_features.txt",
+        out_dir / "pipeline_report.json",
+    )
+    missing = [path.name for path in required if not path.exists()]
+    if missing:
+        raise job_queue.JobFailed(
+            "The conversion finished without its expected artifacts.",
+            f"Missing: {', '.join(missing)} in {out_dir}",
+        )
+    try:
+        pipeline = _load_json(out_dir / "pipeline_report.json")
+    except (OSError, ValueError) as exc:
+        raise job_queue.JobFailed(
+            "The pipeline report could not be read.", str(exc)
+        ) from exc
 
     return _build_job_result(
         job_dir=job_dir,
         job_id=job_id,
         title=title,
         audio_name=audio_name,
-        midi_name=midi_name,
-        audio_mode=audio_mode,
-        exported=exported,
+        exported=pipeline.get("gp5") or {},
         pipeline=pipeline,
         started=started,
     )
@@ -1678,46 +1509,25 @@ def _convert_job(
 @app.post("/api/convert")
 def convert(
     request: Request,
-    midi: UploadFile | None = File(None),
-    file: UploadFile | None = File(None),
     audio: UploadFile | None = File(None),
     url: str = Form(""),
     capo: str = Form("auto"),
     guitar: str = Form("acoustic"),
-    fast: str = Form("1"),
-    beam: str = Form(""),
+    beam: str = Form("1"),
     quantize: str = Form("off"),
     dead_threshold: str = Form(""),
     strum: str = Form("normal"),
     job_id: str = Form(""),
 ):
-    if not CHECKPOINT.exists():
-        return _error(
-            "The tab model checkpoint is missing.",
-            500,
-            f"Expected: {CHECKPOINT}",
-        )
-    if not VOCAB.exists():
-        return _error(
-            "The tab model vocabulary is missing.",
-            500,
-            f"Expected: {VOCAB}",
-        )
+    for label, path in (("checkpoint", CHECKPOINT), ("vocabulary", VOCAB)):
+        if not path.exists():
+            return _error(f"The tab model {label} is missing.", 500, f"Expected: {path}")
 
-    midi_upload = midi if (midi is not None and midi.filename) else file
-    audio_upload = audio
     link = ""
     try:
         capo = _parse_capo(capo)
         guitar = _parse_guitar(guitar)
-        if str(beam or "").strip():
-            beam_size = _parse_beam(beam)
-        else:
-            # Older clients only sent the "fast draft" checkbox.
-            fast_mode = str(fast or "1").strip().lower() in {
-                "1", "true", "on", "yes"
-            }
-            beam_size = 1 if fast_mode else 4
+        beam_size = _parse_beam(beam)
         quantize_enabled, quantize_grid = _parse_quantize(quantize)
         dead_threshold_value = _parse_dead_threshold(dead_threshold)
         strum_value = _parse_strum(strum)
@@ -1726,34 +1536,16 @@ def convert(
     except ValueError as exc:
         return _error(str(exc))
 
-    has_midi = bool(midi_upload and midi_upload.filename)
-    has_audio = bool(audio_upload and audio_upload.filename)
-    has_link = bool(link) and not has_audio
-    if not has_midi and not has_audio and not has_link:
-        return _error("Choose a recording, a MIDI transcription, or paste a link.")
+    has_audio = bool(audio and audio.filename)
+    if not has_audio and not link:
+        return _error("Choose a recording or paste a link.")
 
-    midi_original = None
-    midi_suffix = ".mid"
-    if has_midi:
-        try:
-            validated = _validate_upload(
-                midi_upload,
-                label="MIDI transcription",
-                suffixes=MIDI_SUFFIXES,
-                max_mb=MAX_MIDI_MB,
-            )
-            assert validated is not None
-            midi_original, midi_suffix = validated
-        except ValueError as exc:
-            return _error(str(exc))
-
-    audio_mode = has_audio or has_link
     audio_original = None
     audio_suffix = ""
     if has_audio:
         try:
             validated = _validate_upload(
-                audio_upload,
+                audio,
                 label="source recording",
                 suffixes=AUDIO_SUFFIXES,
                 max_mb=MAX_AUDIO_MB,
@@ -1787,66 +1579,46 @@ def convert(
     _write_job_progress(
         job_dir,
         {
-            "stage": "download" if has_link else "transcribe",
+            "stage": "download" if link and not has_audio else "transcribe",
             "message": (
-                "Preparing the uploaded MIDI…"
-                if has_midi
-                else (
-                    "Downloading audio from the link…"
-                    if has_link
-                    else "Transcribing the recording with MuScriptor…"
-                )
+                "Downloading audio from the link…"
+                if link and not has_audio
+                else "Transcribing the recording with MuScriptor…"
             ),
             "tab": "",
         },
     )
 
-    midi_path = job_dir / "transcribed.mid"
     audio_path: Path | None = None
-    normalized_audio: Path | None = None
     audio_name = None
     if has_audio:
         audio_name = audio_original.name if audio_original else f"recording{audio_suffix}"
         audio_path = job_dir / f"upload_audio{audio_suffix}"
-    if audio_mode:
-        normalized_audio = job_dir / "source.wav"
-
-    # The multipart spool is closed once the response is sent, so the files
-    # have to reach the job directory before the job is handed to the worker.
-    try:
-        if has_audio:
-            _save_upload(audio_upload, audio_path)
+        # The multipart spool is closed once the response is sent, so the file
+        # has to reach the job directory before the job is queued.
+        try:
+            _save_upload(audio, audio_path)
             if audio_path.stat().st_size == 0:
                 raise ValueError("That recording is empty.")
             if _size_mb(audio_path) > MAX_AUDIO_MB:
                 raise ValueError(f"The source recording is larger than {MAX_AUDIO_MB} MB.")
-        if has_midi:
-            _save_upload(midi_upload, midi_path)
-            if midi_path.stat().st_size == 0:
-                raise ValueError("That MIDI file is empty.")
-            if _size_mb(midi_path) > MAX_MIDI_MB:
-                raise ValueError(f"The MIDI transcription is larger than {MAX_MIDI_MB} MB.")
-    except (OSError, ValueError) as exc:
-        shutil.rmtree(job_dir, ignore_errors=True)
-        return _error(str(exc) or "The upload could not be saved.", 400)
-    except Exception as exc:  # noqa: BLE001 - surfaced as a local error
-        shutil.rmtree(job_dir, ignore_errors=True)
-        return _error("The upload could not be saved.", 500, str(exc))
+        except (OSError, ValueError) as exc:
+            shutil.rmtree(job_dir, ignore_errors=True)
+            return _error(str(exc) or "The upload could not be saved.", 400)
+        except Exception as exc:  # noqa: BLE001 - surfaced as a local error
+            shutil.rmtree(job_dir, ignore_errors=True)
+            return _error("The upload could not be saved.", 500, str(exc))
 
     def run() -> dict:
         return _convert_job(
             job_id=job_id,
             job_dir=job_dir,
             out_dir=out_dir,
-            midi_path=midi_path,
+            midi_path=job_dir / "transcribed.mid",
             audio_path=audio_path,
-            normalized_audio=normalized_audio,
-            audio_mode=audio_mode,
-            has_audio=has_audio,
-            has_midi=has_midi,
-            link=link,
+            normalized_audio=job_dir / "source.wav",
+            link="" if has_audio else link,
             audio_name=audio_name,
-            midi_original_name=midi_original.name if midi_original else None,
             capo=capo,
             guitar=guitar,
             beam=beam_size,
@@ -1900,14 +1672,12 @@ def job_status(job_id: str):
     }
 
 
-# Each logical file name can resolve to a new-pipeline artifact or a legacy
-# MIDI-only job. The first existing path wins.
+# Public file names for a take and where each lives inside its job directory.
 _ALLOWED_FILES = {
-    "score.gp5": (("score.gp5", "out/song.gp5"), "application/x-guitar-pro"),
-    "final.mid": (("out/final.mid", "out/tabula/final.mid"), "audio/midi"),
-    "final_tab.txt": (("out/final_tab.txt", "out/tab_with_features.txt"), "text/plain; charset=utf-8"),
-    "report.json": (("report.json", "out/report.json"), "application/json"),
-    "upload.mid": (("transcribed.mid", "transcribed.midi", "upload.mid"), "audio/midi"),
+    "score.gp5": (("out/song.gp5",), "application/x-guitar-pro"),
+    "final.mid": (("out/tabula/final.mid",), "audio/midi"),
+    "final_tab.txt": (("out/tab_with_features.txt",), "text/plain; charset=utf-8"),
+    "report.json": (("report.json",), "application/json"),
     "source.wav": (("source.wav",), "audio/wav"),
     "midi.wav": (("midi.wav",), "audio/wav"),
     "progress.json": (("out/tabula/progress.json",), "application/json"),

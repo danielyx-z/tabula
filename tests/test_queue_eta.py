@@ -62,3 +62,18 @@ def test_strum_presets_get_stricter_from_high_to_low() -> None:
     assert high[0] < normal[0] < low[0]
     assert high[1] < normal[1] < low[1]
     assert high[2] < normal[2] < low[2]
+
+
+def test_status_and_conversion_routes_are_registered() -> None:
+    """The page polls /status.json to learn a take finished; losing it hangs every take."""
+    from webapp.server import app
+
+    paths = {route.path for route in app.routes}
+    for path in (
+        "/api/convert",
+        "/api/jobs/{job_id}/status.json",
+        "/api/jobs/{job_id}/{name}",
+        "/api/gpu",
+        "/api/health",
+    ):
+        assert path in paths, path

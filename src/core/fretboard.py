@@ -102,8 +102,3 @@ def positions(
         if 0 <= f <= frets:
             out.append((s, f))
     return out
-
-
-
-def midi_to_freq(pitch: int) -> float:
-    return 440.0 * 2.0 ** ((pitch - 69) / 12.0)

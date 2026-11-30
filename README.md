@@ -32,22 +32,42 @@ Klang.io transcription quality is technically correct, but it strips away the de
 
 
 ### How does it work?
-A small T5 encoder-decoder (2.79M params) reads symbolic MIDI note events (`NOTE_ON`, `NOTE_OFF`, `TIME_SHIFT`) and writes tablature events (`TAB`, `TIME_SHIFT`). A local web app wraps the model: download audio from Youtube with yd-dlp, transcribe audio with MuScriptor, label dead notes from the recording, and export a PDF of the tab.
+A small T5 encoder-decoder (2.79M params) reads symbolic MIDI note events (`NOTE_ON`, `NOTE_OFF`, `TIME_SHIFT`) and writes tablature events (`TAB`, `TIME_SHIFT`). A local web app wraps the model: paste a link (yt-dlp) or drop an audio file, MuScriptor transcribes it, and Tabula builds the tab.
 
-**Pipeline:** audio → MuScriptor → MIDI → T5 → tab events → playability pass (string assignment, capo, collision fixing) → audio onset analysis (dead notes, articulations) → export (PDF, .mid, .wav, ASCII tab).
+**Pipeline:** audio → MuScriptor → MIDI → T5 → tab events → playability pass (string assignment, 3-fret hand span, common chord shapes, capo) → audio analysis (dead notes, hammer-ons/pull-offs, downstrokes) → Guitar Pro tab with chord names → export (PDF, MIDI, ASCII tab).
 
-Time is quantised to a 20-tick grid at PPQ 960. `TIME_SHIFT` is compositional with 11 values (20–3840 ticks). 
+In the workbench you can play the tab against the source recording: one slider blends the source audio with a MIDI render of the tab (80% MIDI by default), both on the same audio clock as the cursor. Chord names, auto-scroll and tempo marks are toggles and filters in the toolbar. Takes have their own address (`/?job=<id>`) and are kept for a day.
+
+Time is quantised to a 20-tick grid at PPQ 960. `TIME_SHIFT` is compositional with 11 values (20–3840 ticks).
+
+
+### Running it
+```bash
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt -r webapp/requirements-web.txt
+.venv/bin/python -m webapp.server --host 127.0.0.1 --port 8000
+```
+Needs the tab checkpoint (`runs/finetune_t5_guitarset/best`), `vocab/canonical.json`, a local MuScriptor (`muscriptor` on `PATH` or `TABULA_MUSCRIPTOR_BIN`), ffmpeg and FluidSynth. If the GPU is full the pipeline falls back to the CPU, slower but it finishes. `deploy/` has the Caddy + Cloudflare tunnel setup behind the public demo; `TABULA_*` environment variables are listed in `deploy/README.md`.
+
+### Layout
+| Path | What |
+| --- | --- |
+| `src/model`, `src/tablature` | T5 model, training, tokenizer, playability and chord shapes |
+| `src/tabfeatures` | audio analysis: dead notes, H/P, strums, chords, Guitar Pro export |
+| `src/transcribe` | MuScriptor wrapper |
+| `src/corpus`, `scripts/preprocess_*.py` | corpus parsing and dataset building |
+| `scripts/midi2tab.py`, `scripts/stitch_tab.py` | the two pipeline stages the server runs |
+| `webapp/` | FastAPI server, job queue, alphaTab front end, dead-note labeller |
+| `docs/` | formats, data contract, labelling, stitching, cluster notes |
 
 
 ### Other notes
 Training corpus: GuitarSet (360 tracks, 62k notes, split by performance).
 
-A separate XGBoost model trained on my own data is used for guitar-specific tab corrections: notably, dead (muted) notes are changed to a percussive X in the output tablature.  
+A separate XGBoost model trained on my own labelled recordings is used for guitar-specific tab corrections: notably, dead (muted) notes are changed to a percussive X in the output tablature.
 
-Tabula is trained on clean, single-note lines and fingerstyle pieces.  It does not model strummed chords well, and is not intended to do so.
+Tabula is trained on clean, single-note lines and fingerstyle pieces. It does not model strummed chords well, and is not intended to do so.
 
 See `docs/` for format specs, data contract, labelling workflow, cluster notes, and verification.
-
 
 
 This project is based on the paper **Fretting-Transformer: Encoder-Decoder Model for MIDI to Tablature Transcription**.

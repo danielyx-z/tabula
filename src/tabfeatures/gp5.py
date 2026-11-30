@@ -1,8 +1,8 @@
-"""Export final tablature plus dead notes/articulations to Guitar Pro 5.
+"""Export final tablature to Guitar Pro 5.
 
-This is a feature-aware copy of ``webapp/gp5.py``.  The webapp exporter is left
-untouched; this module shares its measure/tempo logic but accepts extra dead
-notes and per-note effects.
+Beyond the notes it writes dead notes, hammer-ons/pull-offs, bends, bar-line
+ties, downstroke marks and chord names.  The result is what alphaTab draws in
+the workbench; the audio the player mixes in is rendered separately.
 """
 
 from __future__ import annotations

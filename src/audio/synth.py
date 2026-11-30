@@ -242,7 +242,6 @@ def synthesize(
                                 source_midi_path=source_midi_path)
 
     try:
-        # Get MIDI duration
         midi_dur = _midi_duration_seconds(mid_path)
         render_dur = midi_dur + release_tail
         max_samples = int(render_dur * sr)

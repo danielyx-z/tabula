@@ -39,7 +39,6 @@ from tabfeatures.ticks import (  # noqa: E402
     snap_tick,
     tick_to_seconds,
 )
-from webapp.gp5 import build_gp5 as build_legacy_gp5  # noqa: E402
 
 
 def _write_midi(path: Path, starts: list[float], pitch: int = 55) -> None:
@@ -698,16 +697,15 @@ def test_gp5_resolves_overlapping_notes_on_same_string(tmp_path: Path) -> None:
         {"t": 240, "dur": 240, "pitch": 43, "s": 1, "f": 3},
     ]
 
-    for builder in (build_gp5, build_legacy_gp5):
-        output = tmp_path / f"{builder.__module__.replace('.', '_')}.gp5"
-        info = builder(notes, midi, output, capo=0, title="Overlap")
-        assert info["overlap_trimmed"] == 1
+    output = tmp_path / "overlap.gp5"
+    info = build_gp5(notes, midi, output, capo=0, title="Overlap")
+    assert info["overlap_trimmed"] == 1
 
-        song = gp.parse(str(output))
-        for measure in song.tracks[0].measures:
-            for beat in measure.voices[0].beats:
-                strings = [note.string for note in beat.notes]
-                assert len(strings) == len(set(strings))
+    song = gp.parse(str(output))
+    for measure in song.tracks[0].measures:
+        for beat in measure.voices[0].beats:
+            strings = [note.string for note in beat.notes]
+            assert len(strings) == len(set(strings))
 
 
 def test_audio_event_detection_finds_click(tmp_path: Path) -> None:

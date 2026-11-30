@@ -26,9 +26,11 @@ MIDI note events  ──────────────►  canonical Note 
 
 ## 1. Audio input
 
-Accepted by `scripts/audio2tab.py`: a local audio file (`.wav`, `.mp3`, …) or a
-YouTube URL. Audio is transcribed by the local MuScriptor small model into
-note events; nothing about the audio itself is stored.
+The web workbench takes a local audio file (`.wav`, `.mp3`, `.m4a`, `.webm`,
+`.mp4`, … anything ffmpeg decodes, up to 20 MB) or a link (YouTube, SoundCloud,
+Bandcamp, …, downloaded with yt-dlp). Audio is transcribed by the local
+MuScriptor small model into note events; nothing about the audio itself is
+stored beyond the take.
 
 The web workbench also accepts audio only.  It runs local MuScriptor, then the
 Tabula tab model, and does not expose a MIDI upload slot on the transcription

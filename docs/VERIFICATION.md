@@ -10,7 +10,6 @@ PyTorch 2.5.1+cu121.
 | --- | --- | --- |
 | Convert GuitarSet | `scripts/preprocess_guitarset.py` | 360 tracks, 62,476 notes, 38,052 onsets |
 | Dataset invariants | `scripts/verify.py` | **all invariants hold** |
-| Full audit | `scripts/audit_guitarset.py` | **AUDIT PASSED** (0/360 files differ) |
 | Vocabulary | `scripts/build_vocab.py` | **248 tokens**, 11 TIME_SHIFT |
 | Quantisation test | `tests/test_metrics.py` | every 20-tick multiple decomposes exactly |
 | Training | `python -m model.train` | steps-based, no partial grad-accum, rhythm metrics |
@@ -67,14 +66,9 @@ performances: 180 (each has _comp and _solo take)
 per onset, valid ranges, time ordering, offset bookkeeping and no split
 leakage.
 
-`scripts/audit_guitarset.py` additionally verifies:
-- JAMS → shard note equality (content, ignoring within-onset order)
-- Vocab covers every encoder/decoder token used
-- No training/inference chunk boundary splits an onset group
-- Beat-map slope matches tempo (<5% deviation)
-- Extrapolation beyond beat map < 0.75 s
-
-All 360 tracks pass.
+The one-off GuitarSet audit (JAMS note equality, vocab coverage, chunk
+boundaries, beat-map slope) passed on all 360 tracks before it was retired; the
+checks that still matter live in `verify.py` and `tests/`.
 
 ## 4. Vocabulary
 
