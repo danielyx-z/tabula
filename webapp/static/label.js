@@ -799,11 +799,11 @@
     const width = canvas.clientWidth;
     const height = canvas.clientHeight;
     ctx.clearRect(0, 0, width, height);
-    ctx.fillStyle = "#0c0e12";
+    ctx.fillStyle = "#1f1d19";
     ctx.fillRect(0, 0, width, height);
 
     // Horizontal pitch guides.
-    ctx.font = "10px Inter, sans-serif";
+    ctx.font = "10px 'Instrument Sans', sans-serif";
     ctx.textAlign = "right";
     ctx.textBaseline = "middle";
     for (let pitch = pitchMin; pitch <= pitchMax; pitch += 1) {
