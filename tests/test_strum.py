@@ -38,7 +38,7 @@ def _render(tmp_path: Path, stagger: float, reverse: bool):
 def test_a_low_to_high_cascade_is_a_downstroke(tmp_path: Path) -> None:
     from tabfeatures.strum import is_downstroke
 
-    audio, sr, when = _render(tmp_path, stagger=0.04, reverse=False)
+    audio, sr, when = _render(tmp_path, stagger=0.06, reverse=False)
     found = is_downstroke(audio, sr, when, 5)
     assert found is not None and found["direction"] == "down"
 
@@ -47,7 +47,7 @@ def test_a_low_to_high_cascade_is_a_downstroke(tmp_path: Path) -> None:
 def test_a_clear_low_to_high_cascade_is_marked(tmp_path: Path) -> None:
     from tabfeatures.strum import is_downstroke
 
-    audio, sr, when = _render(tmp_path, stagger=0.04, reverse=False)
+    audio, sr, when = _render(tmp_path, stagger=0.06, reverse=False)
     found = is_downstroke(audio, sr, when, 5)
     assert found is not None and found["direction"] == "down"
 

@@ -811,14 +811,54 @@ import { Mixer } from "/static/mixer.js?v=3";
 
   let restObserver = null;
 
+  // Show the first tempo mark and only the changes of TEMPO_SHOW_DELTA BPM or
+  // more from the last mark shown.  The tempo map itself is untouched (it
+  // drives the cursor); only the labels are hidden.  A label is a quarter-note
+  // glyph (U+ECA5) followed by a text like " = 78".
+  const TEMPO_SHOW_DELTA = 20;
+
+  function filterTempoLabels() {
+    if (!alphaTabEl) return;
+    const texts = Array.from(alphaTabEl.querySelectorAll("svg text"));
+    let shown = null;
+    const seen = new Set();
+    texts.forEach((node, index) => {
+      const match = /^\s*=\s*(\d{2,3})\s*$/.exec(node.textContent || "");
+      if (!match) return;
+      const glyph = texts[index - 1];
+      if (!glyph || glyph.textContent.codePointAt(0) !== 0xeca5) return;
+      const bpm = Number(match[1]);
+      // The same label can be drawn twice at one position; treat it as one.
+      const key = `${node.getAttribute("x")}|${node.getAttribute("y")}`;
+      let visible;
+      if (seen.has(key)) {
+        visible = node.dataset.tempoVisible !== "0";
+      } else if (shown === null || Math.abs(bpm - shown) >= TEMPO_SHOW_DELTA) {
+        visible = true;
+        shown = bpm;
+      } else {
+        visible = false;
+      }
+      seen.add(key);
+      node.dataset.tempoVisible = visible ? "1" : "0";
+      const value = visible ? "" : "hidden";
+      if (node.style.visibility !== value) node.style.visibility = value;
+      if (glyph.style.visibility !== value) glyph.style.visibility = value;
+    });
+  }
+
   function installRestHiding() {
     hideRestGlyphs();
+    filterTempoLabels();
     if (restObserver || !alphaTabEl || typeof MutationObserver !== "function") {
       return;
     }
     // Re-renders replace the SVG nodes; only watch childList so hiding a
     // glyph (an attribute change) cannot retrigger the observer.
-    restObserver = new MutationObserver(() => hideRestGlyphs());
+    restObserver = new MutationObserver(() => {
+      hideRestGlyphs();
+      filterTempoLabels();
+    });
     restObserver.observe(alphaTabEl, { childList: true, subtree: true });
   }
 
@@ -847,12 +887,9 @@ import { Mixer } from "/static/mixer.js?v=3";
     if (NotationElement) {
       map.set(NotationElement.EffectDynamics, false);
       map.set(NotationElement.EffectChordNames, chordsOn);
-      // The score follows the recording's tempo map so the cursor stays on the
-      // music; it changes every few bars, and a tempo mark at each change is
-      // noise in a tab.  The map still drives timing, only the labels go.
-      if (NotationElement.EffectTempo !== undefined) {
-        map.set(NotationElement.EffectTempo, false);
-      }
+      // Tempo labels are drawn, then thinned by filterTempoLabels(): the score
+      // follows the recording's tempo map, which changes every few bars, and a
+      // mark at each change is noise in a tab.
       // Name-only chords carry no fingering diagram.
       if (NotationElement.ChordDiagrams !== undefined) {
         map.set(NotationElement.ChordDiagrams, false);

@@ -373,8 +373,8 @@ is off by default; enable it only if memory becomes tight.
   `AudioContext`, and reports the AudioContext time to alphaTab through its
   external-media output (`PlayerMode.EnabledExternalMedia`). Speed is fixed at
   1x. The recording is preloaded while the take converts. Tempo marks are
-  hidden in the score (`NotationElement.EffectTempo`): the tempo map changes
-  every few bars to stay on the recording and only drives timing.
+  thinned in the browser (see "Tempo labels"): the tempo map changes every few
+  bars to stay on the recording and only drives timing.
 - **Player audio matches the tab** — the player's MIDI audio is a FluidSynth
   render of a *copy* of `final.mid` (`tabfeatures/performance.py`): chords in
   `out/strums.json` are strummed low string first, 22 ms apart (<= 90 ms
@@ -399,18 +399,23 @@ is off by default; enable it only if memory becomes tight.
   least `TIE_MIN_OVERHANG` (480 ticks, an eighth) into the next bar; a shorter
   overhang is cut at the bar. Lover Girl: 40 notes cross a bar, overhangs are
   40-80 (2), 260-480 (25) and 500-940 (13) ticks; ties went from 21 to 5.
+- **Tempo labels** — alphaTab ignores the GP5 `hideTempo` flag, so the labels
+  are filtered in the browser (`filterTempoLabels` in app.js): the first mark
+  ("Moderate = 64") and any later mark that differs by >= 20 BPM from the last
+  one shown (`TEMPO_SHOW_DELTA`). The tempo map is untouched and still drives
+  the cursor.
 - **MIDI writer overlap** — `write_tab_midi` ends each note at the next
   same-pitch onset on its string track. A 20-tick overlap used to make a MIDI
   reader end the *second* note at the first note-off (15 ms notes).
 - **Strokes / chords** — `tabfeatures/strum.py` marks a chord as a downstroke
   when its strings start in a low-to-high cascade in the recording's spectrum
   (MuScriptor puts a chord on one instant so the MIDI has no cascade). It is
-  moderately sensitive: slope >= 6.5 ms/octave, r >= 0.52, and the low /
-  middle / high thirds of the spectrum must start in order (1.5 ms slack).
-  Upstrokes cannot be told apart (rendered upstrokes read as a weaker
-  low-to-high cascade too), so any cascade is called a downstroke; block
-  chords were never marked on renders. Valentine: 10 of 59 chords; Lover Girl
-  1 of 35 (it was 16/59 at slope 5.5 / r 0.45, judged too eager). alphaTab
+  fairly strict: slope >= 7.5 ms/octave, r >= 0.58, bands >= 5 ms apart, and
+  the low / middle / high thirds of the spectrum must start in order (1.5 ms
+  slack). Upstrokes cannot be told apart, so any clear cascade is called a
+  downstroke; block chords were never marked on renders. Valentine: 3 of 59
+  chords, Lover Girl 0 of 35 (judged too eager at 16/59 with slope 5.5 and at
+  10/59 with 6.5). Synthetic recall is about 8 of 15 cascades. alphaTab
   and PyGuitarPro read the two stroke bytes in opposite order: write
   PyGuitarPro `up` to get alphaTab's downstroke arrow.
   `tabfeatures/chords.py` writes name-only chord labels per half bar from a
