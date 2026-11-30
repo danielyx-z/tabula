@@ -19,7 +19,7 @@ https://github.com/user-attachments/assets/58a79516-ab12-4169-a119-5717edb3888e
 
 https://github.com/user-attachments/assets/0290b27f-cfa7-4730-ad33-2c6129cc495e
 
-**MuScriptor**: Output is illegible
+**MuScriptor**: Output is unplayable
 
 <img width="1000" height="680" alt="muscriptorimage" src="https://github.com/user-attachments/assets/a12ca3ce-4700-4a97-8605-7d526d0b1bd7" />
 
