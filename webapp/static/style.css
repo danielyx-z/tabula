@@ -30,9 +30,18 @@
   font-display: swap;
 }
 
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/static/fonts/jetbrains-mono-var.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 800;
+  font-display: swap;
+}
+
 :root {
   --font-sans: "Instrument Sans", "Helvetica Neue", Helvetica, Arial, sans-serif;
   --font-serif: "Instrument Serif", Georgia, "Times New Roman", serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   --canvas: #f6f1e8;
   --canvas-deep: #efe5d3;
   --surface: #ffffff;
@@ -159,10 +168,10 @@ a:hover {
   align-items: center;
   gap: 11px;
   color: var(--ink);
-  font-family: var(--font-sans);
-  font-size: 27px;
+  font-family: var(--font-mono);
+  font-size: 23px;
   font-weight: 600;
-  letter-spacing: -0.035em;
+  letter-spacing: -0.045em;
   line-height: 1;
   text-decoration: none;
 }
@@ -1718,7 +1727,7 @@ body.is-resizing-rail * {
 
 @media (max-width: 560px) {
   .wordmark {
-    font-size: 28px;
+    font-size: 21px;
   }
 
   .topbar-meta {
