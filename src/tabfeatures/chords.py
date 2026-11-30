@@ -14,25 +14,24 @@ from typing import Iterable
 PPQ = 960
 NAMES = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]
 
-# (suffix, intervals above the root).  Order is the tie-break: simpler first.
+# (suffix, intervals above the root).  Deliberately small: major, minor and the
+# three common sevenths.  Sus/dim/aug/add9/6ths/power chords read as noise on a
+# transcription (an added melody note makes "Fsus2" out of an F chord), so they
+# are not offered.  Order is the tie-break: simpler first.
 TEMPLATES: tuple[tuple[str, frozenset[int]], ...] = (
     ("", frozenset({0, 4, 7})),
     ("m", frozenset({0, 3, 7})),
-    ("5", frozenset({0, 7})),
     ("7", frozenset({0, 4, 7, 10})),
     ("maj7", frozenset({0, 4, 7, 11})),
     ("m7", frozenset({0, 3, 7, 10})),
-    ("sus4", frozenset({0, 5, 7})),
-    ("sus2", frozenset({0, 2, 7})),
-    ("dim", frozenset({0, 3, 6})),
-    ("aug", frozenset({0, 4, 8})),
-    ("6", frozenset({0, 4, 7, 9})),
-    ("m6", frozenset({0, 3, 7, 9})),
-    ("add9", frozenset({0, 2, 4, 7})),
 )
 
-MIN_COVERAGE = 0.72   # share of the window's weight the chord must explain
-MIN_PITCH_CLASSES = 2
+MIN_COVERAGE = 0.75   # share of the window's weight the chord must explain
+MIN_PITCH_CLASSES = 3
+MIN_TONE_SHARE = 0.06   # every chord tone must carry at least this much weight
+MIN_SEVENTH_SHARE = 0.14  # a seventh must be clearly played to name a 7th chord
+# Slash chords only for the two ordinary inversions (bass on the 3rd or 5th).
+INVERSION_INTERVALS = frozenset({3, 4, 7})
 
 
 def name_chord(notes: Iterable[tuple[int, int]]) -> str | None:
@@ -53,32 +52,32 @@ def name_chord(notes: Iterable[tuple[int, int]]) -> str | None:
     best = None
     for root in range(12):
         for order, (suffix, intervals) in enumerate(TEMPLATES):
-            pcs = {(root + i) % 12 for i in intervals}
+            pcs = {(root + i) % 12: i for i in intervals}
             covered = sum(w for pc, w in weights.items() if pc in pcs)
-            coverage = covered / total
-            if coverage < MIN_COVERAGE:
+            if covered / total < MIN_COVERAGE:
                 continue
-            present = sum(1 for pc in pcs if pc in weights)
-            if present < min(len(pcs), 3) and len(pcs) > 2:
-                continue  # a triad with only two of its tones is a guess
-            if present < 2:
+            # Every tone of the chord has to be there, and the seventh (if
+            # any) clearly: otherwise the plain triad is the honest name.
+            shares = {pc: weights.get(pc, 0.0) / total for pc in pcs}
+            if any(share < MIN_TONE_SHARE for share in shares.values()):
                 continue
-            missing = len(pcs) - present
+            seventh = [pc for pc, i in pcs.items() if i in (10, 11)]
+            if seventh and shares[seventh[0]] < MIN_SEVENTH_SHARE:
+                continue
             score = (
-                coverage
-                - 0.10 * missing
+                covered / total
                 + (0.12 if root == bass_pc else 0.0)
-                - 0.012 * order
-                - 0.02 * max(0, len(pcs) - 3)
+                - 0.02 * order
             )
             if best is None or score > best[0]:
-                best = (score, root, suffix, bass_pc)
+                best = (score, root, suffix)
     if best is None:
         return None
-    _, root, suffix, bass = best
+    _, root, suffix = best
     label = NAMES[root] + suffix
-    if bass != root and bass in {(root + i) % 12 for i in dict(TEMPLATES)[suffix]}:
-        label += "/" + NAMES[bass]
+    interval = (bass_pc - root) % 12
+    if bass_pc != root and interval in INVERSION_INTERVALS and interval in dict(TEMPLATES)[suffix]:
+        label += "/" + NAMES[bass_pc]
     return label
 
 
