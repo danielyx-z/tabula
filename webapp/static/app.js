@@ -62,7 +62,6 @@ import { Mixer } from "/static/mixer.js?v=3";
   const staveButton = byId("stave-button");
   const chordButton = byId("chord-button");
   const gpuLabel = byId("gpu-label");
-  const muteButton = byId("mute-button");
 
   const sessionPanel = byId("session-panel");
   const uploadSection = document.querySelector(".upload-section");
@@ -83,9 +82,7 @@ import { Mixer } from "/static/mixer.js?v=3";
   const downloadPdf = byId("download-pdf");
   const downloadMidi = byId("download-midi");
   const downloadTab = byId("download-tab");
-  const downloadAudio = byId("download-audio");
   const downloadReport = byId("download-report");
-  const exportNote = byId("export-note");
 
   const serverDot = byId("server-dot");
   const serverLabel = byId("server-label");
@@ -151,14 +148,6 @@ import { Mixer } from "/static/mixer.js?v=3";
   let seeking = false;
   let isPlaying = false;
 
-  // Persisted practice preferences. The old volume key defaulted to 0 because
-  // Number(null) is 0, which muted the synth on every first visit.
-  const storedVolume = localStorage.getItem("tabula:masterVolume.v2");
-  let masterVolume = storedVolume === null ? 1 : Number(storedVolume);
-  if (!Number.isFinite(masterVolume) || masterVolume < 0 || masterVolume > 1) {
-    masterVolume = 1;
-  }
-  let isMuted = localStorage.getItem("tabula:isMuted") === "1";
   const mixer = new Mixer();
   window.tabulaMixer = mixer; // for debugging playback sync from the console
   // 80% MIDI / 20% source by default (new key: the old default was 100% MIDI).
@@ -732,7 +721,6 @@ import { Mixer } from "/static/mixer.js?v=3";
       seek.disabled = true;
       prevBarButton.disabled = true;
       nextBarButton.disabled = true;
-      muteButton.disabled = true;
       if (!scoreReady) {
         setPlayerStatus("");
       }
@@ -744,7 +732,6 @@ import { Mixer } from "/static/mixer.js?v=3";
       seek.disabled = true;
       prevBarButton.disabled = true;
       nextBarButton.disabled = true;
-      muteButton.disabled = true;
       setPlayerStatus(audioProblem);
       return;
     }
@@ -762,7 +749,6 @@ import { Mixer } from "/static/mixer.js?v=3";
     nextBarButton.disabled = !playable || !bars.length;
     blendSlider.disabled = !playable || !mixer.hasBoth;
     blendWrap.hidden = !mixer.hasBoth;
-    muteButton.disabled = !playable;
 
     if (playable) {
       setPlayerStatus("");
@@ -784,23 +770,6 @@ import { Mixer } from "/static/mixer.js?v=3";
     blendReadout.textContent =
       percent === 100 ? "MIDI" : percent === 0 ? "Source" : `${percent}% MIDI`;
     try { localStorage.setItem("tabula:blend.v2", String(blend)); } catch {}
-  }
-
-  function applyVolume() {
-    if (!api) return;
-    mixer.setVolume(isMuted ? 0 : masterVolume);
-    muteButton.setAttribute("aria-pressed", isMuted ? "true" : "false");
-    muteButton.classList.toggle("is-muted", isMuted);
-    try {
-      localStorage.setItem("tabula:masterVolume.v2", String(masterVolume));
-      localStorage.setItem("tabula:isMuted", isMuted ? "1" : "0");
-    } catch {}
-  }
-
-  function toggleMute() {
-    isMuted = !isMuted;
-    applyVolume();
-    updatePlayAvailability();
   }
 
   // alphaTab always draws rest glyphs; the tab reads cleaner without them.
@@ -1041,7 +1010,6 @@ import { Mixer } from "/static/mixer.js?v=3";
         : "Bar —";
       updatePlayAvailability();
       applyPlaybackSpeed();
-      applyVolume();
     });
 
     api.renderFinished.on(() => {
@@ -1058,7 +1026,6 @@ import { Mixer } from "/static/mixer.js?v=3";
 
     api.soundFontLoaded.on(() => {
       updatePlayAvailability();
-      applyVolume();
     });
 
     if (api.soundFontLoadFailed && api.soundFontLoadFailed.on) {
@@ -1342,9 +1309,6 @@ import { Mixer } from "/static/mixer.js?v=3";
     downloadMidi.setAttribute("download", `${slug}.mid`);
     downloadTab.setAttribute("download", `${slug}_tab.txt`);
     downloadReport.setAttribute("download", `${slug}_report.json`);
-    if (!downloadAudio.hidden) {
-      downloadAudio.setAttribute("download", `${slug}_recording.wav`);
-    }
   }
 
   // ---------- PDF export ----------
@@ -1638,48 +1602,7 @@ import { Mixer } from "/static/mixer.js?v=3";
     downloadMidi.href = payload.urls.midi;
     downloadTab.href = payload.urls.tab;
     downloadReport.href = payload.urls.report;
-    if (payload.urls.audio) {
-      downloadAudio.href = payload.urls.audio;
-      downloadAudio.hidden = false;
-    } else {
-      downloadAudio.hidden = true;
-      downloadAudio.removeAttribute("href");
-    }
     updateDownloadNames(title);
-
-    const notesOut = [];
-    const skipped = Number(exported.skipped) || 0;
-    const overlapTrimmed = Number(exported.overlap_trimmed) || 0;
-    if (skipped > 0) {
-      notesOut.push(
-        `${skipped} note${skipped === 1 ? "" : "s"} could not be placed in the Guitar Pro file; the text tab is complete.`
-      );
-    }
-    if (overlapTrimmed > 0) {
-      notesOut.push(
-        `${overlapTrimmed} same-string overlap${overlapTrimmed === 1 ? "" : "s"} trimmed for playback.`
-      );
-    }
-    if (nonNoteCount > 0) {
-      notesOut.push(
-        `${nonNoteCount} matched non-note hit${nonNoteCount === 1 ? "" : "s"} converted to dead notes.`
-      );
-    }
-    if (deadNotes > 0) {
-      notesOut.push(`${deadNotes} dead note${deadNotes === 1 ? "" : "s"} added.`);
-    }
-    if (hpCount > 0) {
-      notesOut.push(
-        `${hpCount} hammer-on/pull-off${hpCount === 1 ? "" : "s"} inferred.`
-      );
-    }
-    const elapsed = Number(payload.elapsed);
-    if (Number.isFinite(elapsed) && elapsed > 0) {
-      const shown = elapsed >= 10 ? Math.round(elapsed) : elapsed.toFixed(1);
-      notesOut.push(`Converted in ${shown}s.`);
-    }
-    exportNote.textContent = notesOut.join(" ");
-    exportNote.hidden = notesOut.length === 0;
 
     uploadSection.hidden = true;
     sessionPanel.hidden = false;
@@ -1755,8 +1678,7 @@ import { Mixer } from "/static/mixer.js?v=3";
         .load(playback)
         .then(() => {
           applyBlend();
-          applyVolume();
-          updatePlayAvailability();
+              updatePlayAvailability();
         })
         .catch((error) => {
           audioProblem = "The audio for this take could not be loaded.";
@@ -2112,8 +2034,7 @@ import { Mixer } from "/static/mixer.js?v=3";
               updateMeasure(tick, true);
             }
             applyPlaybackSpeed();
-            applyVolume();
-            api.play();
+                  api.play();
             setPlaying(true);
           }
         }, 200);
@@ -2243,7 +2164,6 @@ import { Mixer } from "/static/mixer.js?v=3";
       api.tickPosition = bars.length ? bars[0].start : 0;
     }
     applyPlaybackSpeed();
-    applyVolume();
     try {
       api.play();
       setPlaying(true);
@@ -2264,7 +2184,6 @@ import { Mixer } from "/static/mixer.js?v=3";
     applyBlend();
   });
 
-  muteButton.addEventListener("click", toggleMute);
 
 
   seek.addEventListener("input", () => {
@@ -2323,10 +2242,6 @@ import { Mixer } from "/static/mixer.js?v=3";
       case "arrowright":
         event.preventDefault();
         seekBySeconds(4);
-        break;
-      case "m":
-        event.preventDefault();
-        muteButton.click();
         break;
     }
   });

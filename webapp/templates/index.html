@@ -79,7 +79,7 @@
             <label class="guitar-control" for="guitar-select">
               <span class="guitar-copy">
                 <span class="guitar-label">Guitar</span>
-                <span class="guitar-hint">What MuScriptor should listen for. Acoustic is the default.</span>
+                <span class="guitar-hint">What MuScriptor should listen for.</span>
               </span>
               <select id="guitar-select" class="guitar-select">
                 <option value="acoustic" selected>Acoustic</option>
@@ -179,28 +179,33 @@
             <span id="title-status" class="title-status" role="status" aria-live="polite"></span>
           </div>
 
-          <dl class="facts">
-            <div class="fact">
-              <dt>Capo</dt>
-              <dd id="fact-capo">—</dd>
+          <div class="export-block">
+            <h3>Download options</h3>
+            <div class="export-links">
+              <a id="download-pdf" class="export-link export-link-strong" href="#" download title="Printable PDF of the tab">PDF</a>
+              <a id="download-midi" class="export-link" href="#" download title="MIDI with one track per string">MIDI</a>
+              <a id="download-tab" class="export-link" href="#" download title="Plain-text ASCII tab">Text Tab</a>
+              <a id="download-report" class="export-link" href="#" download title="Alignment and fingering statistics (JSON)">Conversion Report</a>
             </div>
-            <div class="fact">
-              <dt>Notes placed</dt>
-              <dd id="fact-notes">—</dd>
-            </div>
-            <div class="fact">
-              <dt>Dead notes</dt>
-              <dd id="fact-dead">—</dd>
-            </div>
-            <div class="fact">
-              <dt>Hammers / pulls</dt>
-              <dd id="fact-hp">—</dd>
-            </div>
-          </dl>
+          </div>
 
-          <details class="voicing-details" id="voicing-details">
-            <summary>Voicing details</summary>
-            <dl class="facts facts-compact">
+          <dl class="facts facts-compact take-details" id="take-details">
+              <div class="fact">
+                <dt>Capo</dt>
+                <dd id="fact-capo">—</dd>
+              </div>
+              <div class="fact">
+                <dt>Notes placed</dt>
+                <dd id="fact-notes">—</dd>
+              </div>
+              <div class="fact">
+                <dt>Dead notes</dt>
+                <dd id="fact-dead">—</dd>
+              </div>
+              <div class="fact">
+                <dt>Hammers / pulls</dt>
+                <dd id="fact-hp">—</dd>
+              </div>
               <div class="fact">
                 <dt>Open strings</dt>
                 <dd id="fact-open">—</dd>
@@ -222,21 +227,6 @@
                 <dd id="fact-match">—</dd>
               </div>
             </dl>
-          </details>
-
-          <div class="export-block">
-            <h3>Take it with you</h3>
-            <div class="export-links">
-              <a id="download-pdf" class="export-link export-link-strong" href="#" download title="Printable PDF of the tab">
-                <span>PDF</span><span class="export-ext">.pdf</span>
-              </a>
-              <a id="download-midi" class="export-link" href="#" download title="MIDI with one track per string">MIDI</a>
-              <a id="download-tab" class="export-link" href="#" download title="Plain-text ASCII tab">Text tab</a>
-              <a id="download-audio" class="export-link" href="#" download hidden title="The original recording">Recording</a>
-            </div>
-            <a id="download-report" class="export-link" href="#" download title="Alignment and fingering statistics (JSON)">Conversion report</a>
-            <p id="export-note" class="fine-print" hidden></p>
-          </div>
 
           <a class="button button-quiet rail-new-take" href="/" title="Start a new transcription">
             <svg class="rail-new-take-arrow" viewBox="0 0 20 20" aria-hidden="true"><path d="M17 10H4M9 5l-5 5 5 5"/></svg>
@@ -262,7 +252,7 @@
             <section id="recent-takes" class="recent-takes" hidden>
               <h2>Recent takes</h2>
               <div id="recent-list" class="recent-list"></div>
-              <p class="fine-print">Stored in your browser only. Takes older than a day are cleared by the server.</p>
+              <p class="fine-print">Stored in your browser only.</p>
             </section>
           </div>
         </div>
@@ -342,9 +332,6 @@
                 <span id="blend-readout" class="blend-readout">MIDI</span>
               </div>
 
-              <button type="button" id="mute-button" class="toolbar-button toolbar-toggle" aria-label="Mute" aria-pressed="false" title="Mute/unmute">
-                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 8h3l4-3v10l-4-3H4z"/><path d="M14 8a3 3 0 0 1 0 4M16 6a6 6 0 0 1 0 8"/></svg>
-              </button>
             </div>
 
             <div class="toolbar-seek">
@@ -379,7 +366,7 @@
         {% if labeller_local %}<span class="footer-sep">·</span><a class="footer-link" href="/label">Dead-note labeller</a>{% endif %}
       </p>
       <p>
-        Rendered and played by
+        Rendered by
         <a href="https://www.alphatab.net/" target="_blank" rel="noreferrer">alphaTab</a>.
         {% if not checkpoint_ready or not vocab_ready %}
           <span class="footer-warning">Model files are missing on the server.</span>

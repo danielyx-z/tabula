@@ -162,7 +162,7 @@ a:hover {
   color: var(--ink);
   font-family: var(--font-sans);
   font-size: 27px;
-  font-weight: 600;
+  font-weight: 550;
   letter-spacing: -0.035em;
   line-height: 1;
   text-decoration: none;
@@ -207,6 +207,8 @@ a:hover {
 }
 
 .server-dot {
+  position: relative;
+  top: 1px; /* the dot reads high when centred on the line box */
   width: 7px;
   height: 7px;
   border-radius: 50%;
@@ -697,11 +699,6 @@ body.is-resizing-rail * {
 .export-link.is-busy {
   cursor: progress;
   opacity: 0.7;
-}
-
-.export-ext {
-  color: var(--muted);
-  font-weight: 500;
 }
 
 .fine-print {
@@ -1545,40 +1542,43 @@ body.is-resizing-rail * {
 }
 
 /* Voicing details disclosure */
-.voicing-details {
-  margin-top: 14px;
-  border: 1px solid var(--line);
-  border-radius: 3px;
-}
-
-.voicing-details summary {
-  padding: 8px 10px;
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  cursor: pointer;
-  list-style: none;
-}
-
-.voicing-details summary::-webkit-details-marker {
-  display: none;
+.take-details {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  font-weight: 400;
 }
 
 .facts-compact {
   margin: 0;
-  border: 0;
+  padding: 0 10px;
+  border-top: 1px solid var(--line);
 }
 
 .facts-compact .fact {
-  padding: 8px 10px;
-  border-bottom: 0;
-  border-right: 0;
+  padding: 9px 0 10px;
+  border-bottom: 1px solid var(--line);
 }
 
-.facts-compact .fact:last-child {
+.facts-compact .fact:nth-child(even) {
+  padding-left: 13px;
+}
+
+.facts-compact .fact:nth-child(odd) {
+  padding-right: 13px;
+  border-right: 1px solid var(--line);
+}
+
+/* The grid holds nine facts: the last row has no divider under it. */
+.facts-compact .fact:nth-last-child(-n + 2) {
   border-bottom: 0;
+}
+
+/* Nine facts leave an empty cell: let the last one use the full width. */
+.facts-compact .fact:last-child {
+  grid-column: 1 / -1;
+  border-right: 0;
 }
 
 .rail-new-take {
@@ -2187,9 +2187,6 @@ body.is-resizing-rail * {
   }
 }
 
-.export-ext {
-  margin-left: 2px;
-}
 
 /* The upload picker is always open; only the take it produces can collapse. */
 .upload-heading {
@@ -2555,10 +2552,8 @@ body.is-resizing-rail * {
 .toolbar-text {
   width: auto;
   min-width: 36px;
-  padding: 0 8px 2px;
-  font-family: var(--font-serif);
-  font-size: 16px;
-  font-style: italic;
-  font-weight: 400;
+  padding: 0 8px;
+  font-size: 13px;
+  font-weight: 500;
   letter-spacing: 0;
 }
