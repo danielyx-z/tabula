@@ -243,8 +243,8 @@ def fix_chord_spans(
 # Candidate voicings kept per onset, and partial paths kept in the beam.  The
 # onset list is tiny (at most six notes) so this is cheap; the beam is what
 # makes "don't move the hand unless you have to" a global choice within a bar.
-_MAX_VOICINGS = 40
-_BEAM_WIDTH = 16
+_MAX_VOICINGS = 60
+_BEAM_WIDTH = 24
 
 
 def _stretch(frets) -> float:
@@ -262,11 +262,10 @@ def _stretch(frets) -> float:
 
 
 def _span_limit(combo, max_span: int) -> int:
-    """Hand span allowed for a voicing: a 4-fret reach is only comfortable
-    once the frets have narrowed, so near the nut the limit is one fret less.
-    (The measure search may still fall back to ``max_span`` if nothing fits.)"""
+    """Hand span allowed for a voicing.  Frets are wide near the nut, so a
+    reach there is one fret shorter than higher up the neck."""
     fretted = [f for _, f in combo if f > 0]
-    if fretted and min(fretted) <= 2:
+    if fretted and min(fretted) <= 4:
         return max(1, max_span - 1)
     return max_span
 
@@ -313,24 +312,33 @@ def _move_cost(previous, current) -> float:
     return cost
 
 
-HIGH_REACH = 6       # how far above max_fret the measure search may look
-HAND_SPAN = 4        # frets one hand position covers without shifting
-HAND_WINDOW = 3      # consecutive onsets that count as one hand position
-HAND_PENALTY = 1.4   # cost per fret beyond HAND_SPAN inside the window
+HIGH_REACH = 8        # how far above max_fret the search may look
+HAND_WINDOW_TICKS = 1440  # notes this close (1.5 beats at PPQ 960) share a hand position
+HAND_COMFORT = 2      # frets of reach that are comfortable (e.g. fret 2 and 4)
+HAND_PENALTY = 2.5    # per fret beyond HAND_COMFORT
+HAND_IMPOSSIBLE = 3   # frets beyond which the reach is (almost) not playable
+HAND_IMPOSSIBLE_PENALTY = 8.0
 
 
-def _hand_cost(recent: list, combo) -> float:
-    """Penalty when the last few onsets cannot be reached from one hand position.
+def _hand_cost(recent: list, t: int, combo) -> float:
+    """Penalty when nearby notes cannot be reached from one hand position.
 
-    Open strings are free, so only fretted notes count.  Looking across onsets
-    (not just inside a chord) is what stops a line from alternating between,
-    say, fret 2 and fret 7 when a position higher up keeps it under the hand.
+    ``recent`` holds (onset tick, voicing) for the previous onsets.  Only the
+    fretted notes within ``HAND_WINDOW_TICKS`` count (open strings are free).
+    A reach of more than two frets is penalised and more than three frets is
+    close to forbidden: it is how a line alternating between, say, fret 2 and
+    fret 7 is pushed into a compact position instead.
     """
-    fretted = [f for voicing in recent[-(HAND_WINDOW - 1):] for _, f in voicing if f > 0]
-    fretted += [f for _, f in combo if f > 0]
+    fretted = [f for _, f in combo if f > 0]
+    for tp, voicing in recent:
+        if t - tp <= HAND_WINDOW_TICKS:
+            fretted += [f for _, f in voicing if f > 0]
     if len(fretted) < 2:
         return 0.0
-    return HAND_PENALTY * max(0, max(fretted) - min(fretted) - HAND_SPAN)
+    reach = max(fretted) - min(fretted)
+    cost = HAND_PENALTY * max(0, reach - HAND_COMFORT)
+    cost += HAND_IMPOSSIBLE_PENALTY * max(0, reach - HAND_IMPOSSIBLE)
+    return cost
 
 
 def _onset_voicings(
@@ -361,7 +369,7 @@ def _onset_voicings(
             if max_fret is not None and candidate[1] > max_fret + HIGH_REACH:
                 continue
             keep.append(candidate)
-            if len(keep) >= 5:
+            if len(keep) >= 6:
                 break
         # A familiar shape may live above the low-position window; keep those
         # positions so the chord prior can actually choose them.
@@ -389,6 +397,35 @@ def _onset_voicings(
     return scored[:limit]
 
 
+def _thin_onset(
+    notes, idxs, tuning, frets, capo, max_fret, max_span, shapes, max_drop: int = 2
+):
+    """Fewest tones to remove from a chord that no hand can play.
+
+    Inner tones go first (the bass and the top line carry the music) and a
+    duplicated pitch class goes before a unique one.  Returns
+    (remaining idxs, removed idxs, voicings) or None.
+    """
+    pitches = [notes[i].pitch for i in idxs]
+    lo, hi = min(pitches), max(pitches)
+
+    def priority(i):
+        pitch = notes[i].pitch
+        dup = sum(1 for p in pitches if p % 12 == pitch % 12) > 1
+        return (pitch in (lo, hi), not dup)
+
+    ordered = sorted(idxs, key=priority)
+    for k in range(1, min(max_drop, len(idxs) - 1) + 1):
+        for removed in itertools.combinations(ordered, k):
+            rest = [i for i in idxs if i not in removed]
+            found = _onset_voicings(
+                notes, rest, tuning, frets, capo, max_fret, max_span, shapes
+            )
+            if found:
+                return rest, list(removed), found
+    return None
+
+
 def optimise_measure_fingering(
     notes: list[DecodedNote],
     measures: list[tuple[int, int]],
@@ -397,6 +434,8 @@ def optimise_measure_fingering(
     max_fret: int | None = None,
     max_span: int = DEFAULT_MAX_SPAN,
     capo: int = 0,
+    allow_drop: bool = False,
+    dropped: list | None = None,
 ) -> tuple[list[DecodedNote], int]:
     """Re-finger onsets measure by measure with a small beam search.
 
@@ -425,56 +464,68 @@ def optimise_measure_fingering(
         j = max(0, min(j, len(measures) - 1))
         onsets_by_measure[j][note.t].append(i)
 
-    moved = 0
+    # One beam over the whole piece, so the hand position carries across bar
+    # lines.  An entry is (cost, recent[(tick, voicing)], node); a node is
+    # (parent, idxs, voicing) and the best chain is read back at the end.
+    beam: list[tuple[float, list, tuple | None]] = [(0.0, [], None)]
+    gone: set[int] = set()
     for j in sorted(onsets_by_measure):
         start, end = measures[j]
         onsets = onsets_by_measure[j]
         measure_notes = [notes[i] for _, idxs in onsets.items() for i in idxs]
         shapes = choose_shapes(measure_notes, tuning=tuning, capo=capo)
 
-        # Beam entry: (cost, previous voicing or None, path of (idxs, combo)).
-        beam: list[tuple[float, tuple | None, list]] = [(0.0, None, [])]
         for t in sorted(onsets):
             idxs = onsets[t]
             if not (start <= t < end):
                 continue
             candidates = _onset_voicings(
-                notes,
-                idxs,
-                tuning,
-                frets,
-                capo,
-                max_fret,
-                max_span,
-                shapes,
+                notes, idxs, tuning, frets, capo, max_fret, max_span, shapes
             )
+            if not candidates and allow_drop and len(idxs) > 2:
+                thinned = _thin_onset(
+                    notes, idxs, tuning, frets, capo, max_fret, max_span, shapes
+                )
+                if thinned:
+                    idxs, removed, candidates = thinned
+                    gone.update(removed)
+                    if dropped is not None:
+                        dropped.extend(
+                            {"t": notes[i].t, "pitch": notes[i].pitch} for i in removed
+                        )
             if not candidates:
                 # No feasible voicing for this onset: keep the current path
                 # and let the later passes repair it.
                 continue
-            expanded: list[tuple[float, tuple | None, list]] = []
-            for cost, previous, path in beam:
+            expanded: list[tuple[float, list, tuple | None]] = []
+            for cost, recent, node in beam:
                 for local_cost, combo in candidates:
                     step = local_cost
-                    if previous is not None:
-                        step += _move_cost(previous, combo)
-                    step += _hand_cost([c for _, c in path[-(HAND_WINDOW - 1):]], combo)
+                    if recent:
+                        step += _move_cost(recent[-1][1], combo)
+                    step += _hand_cost(recent, t, combo)
                     expanded.append(
-                        (cost + step, combo, path + [(idxs, combo)])
+                        (
+                            cost + step,
+                            (recent + [(t, combo)])[-4:],
+                            (node, idxs, combo),
+                        )
                     )
             expanded.sort(key=lambda item: item[0])
             beam = expanded[:_BEAM_WIDTH]
 
-        if not beam:
-            continue
-        _, _, best_path = beam[0]
-        for idxs, combo in best_path:
-            for i, (s, f) in zip(idxs, combo):
-                note = notes[i]
-                if (note.s, note.f) != (s, f):
-                    note.s, note.f = s, f
-                    moved += 1
+    moved = 0
+    node = beam[0][2] if beam else None
+    while node is not None:
+        node, idxs, combo = node
+        for i, (s, f) in zip(idxs, combo):
+            note = notes[i]
+            if (note.s, note.f) != (s, f):
+                note.s, note.f = s, f
+                moved += 1
 
+    if gone:
+        notes = [n for i, n in enumerate(notes) if i not in gone]
     return notes, moved
 
 
@@ -880,13 +931,17 @@ def playability_pass(
         # Prefer familiar shapes and a stable hand within each bar.  The
         # measure optimiser only proposes chord-internal voicings, so the
         # overlap and span repairs below are safety nets, not the main rule.
+        thinned: list = []
         nodes, measure_moves = optimise_measure_fingering(
             nodes,
             measures,
             max_fret=max_fret,
             max_span=max_span,
             capo=capo,
+            allow_drop=allow_drop,
+            dropped=thinned,
         )
+        dropped_chord = dropped_chord + thinned
         nodes = repair_overlaps(nodes, max_fret=max_fret, capo=capo)
         nodes, extra_spans = fix_chord_spans(
             nodes, max_span=max_span, max_fret=max_fret, capo=capo

@@ -409,6 +409,14 @@ is off by default; enable it only if memory becomes tight.
 - **Rail** — a take replaces the "New take" form: the rail shows the take title,
   facts and exports, then a "Transcribe another" link back to `/`. Auto-scroll
   is always on (the toolbar toggle is gone, `F` unbound).
+- **Fingering reach** — `optimise_measure_fingering` is one beam over the whole
+  piece (not per bar), with a time-aware hand cost: fretted notes within 1.5
+  beats should span <= 2 frets (2.5/fret over), > 3 frets is ~forbidden. Chord
+  span limit is 2 when the lowest fretted note is <= fret 4, else 3. A chord
+  that no voicing can reach is thinned (inner tones, duplicated pitch classes
+  first, <= 2 dropped) instead of being left unplayable; those go into
+  `dropped_chord_tones`. Leehi: chords spanning >= 4 frets 38 -> 8, ~100 of
+  1580 notes thinned.
 - **Server is audio-only** — `/api/convert` takes an audio upload or a link
   (no MIDI upload; the old MIDI-only path and `webapp/gp5.py` are gone). The
   job runs detect (parallel), MuScriptor, tab, provisional, align and stitch via
