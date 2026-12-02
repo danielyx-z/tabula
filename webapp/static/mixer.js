@@ -63,6 +63,9 @@ export class Mixer {
   // the take finishes, so it can be preloaded while the tab is still being made.
   _decode(url) {
     if (!url) return Promise.resolve(null);
+    // Stream the small MP3 the server makes from each WAV (about a tenth of
+    // the size); older saved takes still point at the WAV.
+    url = url.replace(/\.wav(\?.*)?$/, ".mp3$1");
     this._ensureContext();
     this._cache = this._cache || new Map();
     if (!this._cache.has(url)) {

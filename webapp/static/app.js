@@ -1,5 +1,5 @@
 import * as AlphaTab from "/static/alphatab/alphaTab.min.mjs";
-import { Mixer } from "/static/mixer.js?v=3";
+import { Mixer } from "/static/mixer.js?v=4";
 
 (() => {
   "use strict";

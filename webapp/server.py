@@ -1139,6 +1139,7 @@ def _render_midi_audio(job_dir: Path, offset_sec: float) -> bool:
         elif shift < 0:
             audio = audio[-shift:]
         sf.write(str(target), audio, rate, subtype="PCM_16")
+        _ensure_mp3(target, target.with_suffix(".mp3"))
         return True
     except Exception:  # noqa: BLE001 - the mixer is optional
         target.unlink(missing_ok=True)
@@ -1680,9 +1681,40 @@ _ALLOWED_FILES = {
     "report.json": (("report.json",), "application/json"),
     "source.wav": (("source.wav",), "audio/wav"),
     "midi.wav": (("midi.wav",), "audio/wav"),
+    # What the player streams: the WAVs are ~15-30 MB each, these ~3 MB.
+    "source.mp3": (("source.mp3",), "audio/mpeg"),
+    "midi.mp3": (("midi.mp3",), "audio/mpeg"),
     "progress.json": (("out/tabula/progress.json",), "application/json"),
     "provisional.gp5": (("out/provisional.gp5",), "application/x-guitar-pro"),
 }
+
+
+_MP3_LOCK = threading.Lock()
+
+
+def _ensure_mp3(wav: Path, mp3: Path) -> None:
+    """Make (or refresh) the small MP3 the player downloads instead of the WAV.
+
+    Made on first request so takes from before this existed get one too.
+    ffmpeg writes a LAME header, which browsers use to trim the encoder delay,
+    so the decoded length matches the WAV and the two stay in sync.
+    """
+    if not wav.is_file():
+        return
+    with _MP3_LOCK:
+        if mp3.is_file() and mp3.stat().st_mtime >= wav.stat().st_mtime:
+            return
+        tmp = mp3.with_name(mp3.name + ".tmp.mp3")
+        proc = subprocess.run(
+            ["ffmpeg", "-nostdin", "-y", "-loglevel", "error", "-i", str(wav),
+             "-codec:a", "libmp3lame", "-b:a", "96k", "-ac", "1", str(tmp)],
+            capture_output=True,
+            timeout=120,
+        )
+        if proc.returncode == 0 and tmp.is_file():
+            tmp.replace(mp3)
+        else:
+            tmp.unlink(missing_ok=True)
 
 
 @app.get("/api/jobs/{job_id}/{name}")
@@ -1694,6 +1726,8 @@ def job_file(job_id: str, name: str):
         raise HTTPException(status_code=404)
     relative_names, mime = allowed
     job_dir = JOBS / job_id
+    if name.endswith(".mp3"):
+        _ensure_mp3(job_dir / name.replace(".mp3", ".wav"), job_dir / name)
     for relative in relative_names:
         path = job_dir / relative
         if path.is_file():
