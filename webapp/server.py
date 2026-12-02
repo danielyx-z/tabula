@@ -1128,7 +1128,8 @@ def _render_midi_audio(job_dir: Path, offset_sec: float) -> bool:
         render_source = job_dir / "midi_render.mid"
         pm.write(str(render_source))
         try:
-            render_midi_file_to_wav(render_source, target)
+            # 32 kHz is plenty for a nylon guitar and renders ~25% faster.
+            render_midi_file_to_wav(render_source, target, sr=32000)
         finally:
             render_source.unlink(missing_ok=True)
         audio, rate = sf.read(str(target), dtype="float32")
@@ -1140,7 +1141,8 @@ def _render_midi_audio(job_dir: Path, offset_sec: float) -> bool:
             audio = audio[-shift:]
         sf.write(str(target), audio, rate, subtype="PCM_16")
         _ensure_mp3(target, target.with_suffix(".mp3"))
-        return True
+        target.unlink(missing_ok=True)  # the player only streams the MP3
+        return target.with_suffix(".mp3").is_file()
     except Exception:  # noqa: BLE001 - the mixer is optional
         target.unlink(missing_ok=True)
         return False
@@ -1296,6 +1298,12 @@ def _convert_job(
         if source_audio is None:
             source_audio, audio_name = _download_audio(link, job_dir)
         normalized_audio = _normalize_audio(source_audio, normalized_audio)
+        # The player streams an MP3: have it ready before the take finishes.
+        threading.Thread(
+            target=_ensure_mp3,
+            args=(normalized_audio, normalized_audio.with_suffix(".mp3")),
+            daemon=True,
+        ).start()
         audio_digest = _file_digest(normalized_audio)
 
         # Onset detection runs alongside transcription and the tab decoder.
@@ -1707,7 +1715,8 @@ def _ensure_mp3(wav: Path, mp3: Path) -> None:
         tmp = mp3.with_name(mp3.name + ".tmp.mp3")
         proc = subprocess.run(
             ["ffmpeg", "-nostdin", "-y", "-loglevel", "error", "-i", str(wav),
-             "-codec:a", "libmp3lame", "-b:a", "96k", "-ac", "1", str(tmp)],
+             "-codec:a", "libmp3lame", "-b:a", "80k", "-compression_level", "9",
+             "-ac", "1", str(tmp)],
             capture_output=True,
             timeout=120,
         )

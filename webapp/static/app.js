@@ -1970,6 +1970,10 @@ import { Mixer } from "/static/mixer.js?v=4";
 
   async function loadJobFromUrl(jobParam, params, { fromHistory = false } = {}) {
     const jobId = jobParam;
+    // Start downloading and decoding the audio now, in parallel with the
+    // report and the score, instead of after both have been read.
+    mixer.preload(`/api/jobs/${jobId}/source.wav`);
+    mixer.preload(`/api/jobs/${jobId}/midi.wav`);
     try {
       const reportRes = await fetch(`/api/jobs/${jobId}/report.json`, {
         cache: "no-store",
