@@ -415,7 +415,10 @@ is off by default; enable it only if memory becomes tight.
   span limit is 2 when the lowest fretted note is <= fret 4, else 3. A chord
   that no voicing can reach is thinned (inner tones, duplicated pitch classes
   first, <= 2 dropped) instead of being left unplayable; those go into
-  `dropped_chord_tones`. Leehi: chords spanning >= 4 frets 38 -> 8, ~100 of
+  `dropped_chord_tones`. Two-note chords are thinned too (a semitone dyad on
+  neighbouring strings is 4+ frets apart). Span limit is 2 up to fret 7, and
+  `enforce_reach` is a final hard check: no chord may exceed 3 frets, the note
+  whose removal shrinks the reach most goes (shortest on a tie). Leehi: chords spanning >= 4 frets 38 -> 8, ~100 of
   1580 notes thinned.
 - **Server is audio-only** — `/api/convert` takes an audio upload or a link
   (no MIDI upload; the old MIDI-only path and `webapp/gp5.py` are gone). The

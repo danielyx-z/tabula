@@ -265,7 +265,7 @@ def _span_limit(combo, max_span: int) -> int:
     """Hand span allowed for a voicing.  Frets are wide near the nut, so a
     reach there is one fret shorter than higher up the neck."""
     fretted = [f for _, f in combo if f > 0]
-    if fretted and min(fretted) <= 4:
+    if fretted and min(fretted) <= 7:
         return max(1, max_span - 1)
     return max_span
 
@@ -398,7 +398,7 @@ def _onset_voicings(
 
 
 def _thin_onset(
-    notes, idxs, tuning, frets, capo, max_fret, max_span, shapes, max_drop: int = 2
+    notes, idxs, tuning, frets, capo, max_fret, max_span, shapes, max_drop: int = 3
 ):
     """Fewest tones to remove from a chord that no hand can play.
 
@@ -412,7 +412,7 @@ def _thin_onset(
     def priority(i):
         pitch = notes[i].pitch
         dup = sum(1 for p in pitches if p % 12 == pitch % 12) > 1
-        return (pitch in (lo, hi), not dup)
+        return (pitch in (lo, hi), not dup, notes[i].dur)
 
     ordered = sorted(idxs, key=priority)
     for k in range(1, min(max_drop, len(idxs) - 1) + 1):
@@ -482,7 +482,7 @@ def optimise_measure_fingering(
             candidates = _onset_voicings(
                 notes, idxs, tuning, frets, capo, max_fret, max_span, shapes
             )
-            if not candidates and allow_drop and len(idxs) > 2:
+            if not candidates and allow_drop and len(idxs) >= 2:
                 thinned = _thin_onset(
                     notes, idxs, tuning, frets, capo, max_fret, max_span, shapes
                 )
@@ -888,6 +888,38 @@ def drop_unplayable_chord_tones(
     return [n for i, n in enumerate(notes) if i in keep], dropped
 
 
+def enforce_reach(nodes: list[DecodedNote], max_span: int = DEFAULT_MAX_SPAN):
+    """Last resort: no chord may exceed ``max_span`` frets between fretted notes.
+
+    Whatever the earlier passes left (a fallback voicing, a pitch that only
+    exists far up the neck) is thinned: the note whose removal shrinks the
+    reach most goes first, the shortest on a tie, until the chord is playable.
+    """
+    by_t: dict[int, list[int]] = defaultdict(list)
+    for i, n in enumerate(nodes):
+        by_t[n.t].append(i)
+    gone: set[int] = set()
+    removed: list[dict] = []
+    for t, idxs in by_t.items():
+        live = list(idxs)
+        while len(live) > 1:
+            fretted = [nodes[i].f for i in live if nodes[i].f > 0]
+            if fret_span(fretted) <= max_span:
+                break
+
+            def after(i):
+                rest = [nodes[j].f for j in live if j != i and nodes[j].f > 0]
+                return (fret_span(rest), nodes[i].dur)
+
+            drop = min(live, key=after)
+            live.remove(drop)
+            gone.add(drop)
+            removed.append({"t": t, "pitch": nodes[drop].pitch})
+    if not gone:
+        return nodes, []
+    return [n for i, n in enumerate(nodes) if i not in gone], removed
+
+
 def playability_pass(
     raw: list[dict],
     max_fret: int | None = None,
@@ -963,6 +995,9 @@ def playability_pass(
             capo=capo,
         )
     nodes, dropped = cap_simultaneous(nodes)
+    if allow_drop:
+        nodes, reach_dropped = enforce_reach(nodes, max_span=max_span)
+        dropped_chord = dropped_chord + reach_dropped
     final = [
         {"t": n.t, "dur": n.dur, "pitch": n.pitch, "s": n.s, "f": n.f}
         for n in nodes
