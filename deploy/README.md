@@ -14,15 +14,11 @@ browser --HTTPS--> Cloudflare edge --tunnel--> cloudflared --> Caddy :8080 --> u
 
 ### Prerequisites
 
-1. Cloudflare account with `danielyx.net` zone.
+1. Cloudflare account with `yuxuanz.xyz` zone.
 2. Tunnel created in Zero Trust → Networks → Tunnels (or `cloudflared tunnel create tabula`).
 3. Tunnel credentials file placed at `~/.cloudflared/5ea4e618-321b-4567-be84-5a107a4650a3.json`.
-4. `~/.cloudflared/config.yml` with ingress rules.
-5. **DNS record** in the `danielyx.net` zone:
-   - Type: **CNAME**
-   - Name: **tabula**
-   - Target: **5ea4e618-321b-4567-be84-5a107a4650a3.cfargotunnel.com**
-   - Proxy status: **Proxied** (orange cloud)
+4. **Route** in the Cloudflare dashboard (Zero Trust → Networks → Tunnels → `tabula` → Routes):
+   `tabula.yuxuanz.xyz` → `HTTP` `127.0.0.1:8080` (Published application)
 
 ### Start the stack
 

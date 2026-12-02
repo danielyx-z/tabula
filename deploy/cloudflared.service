@@ -1,5 +1,5 @@
 [Unit]
-Description=Cloudflare named tunnel for Tabula (tabula.danielyx.net)
+Description=Cloudflare named tunnel for Tabula (tabula.yuxuanz.xyz)
 Documentation=file:/home/daniel/Projects/tabula/deploy/README.md
 After=network-online.target caddy.service
 Wants=network-online.target caddy.service

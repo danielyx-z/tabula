@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Start or stop the named-tunnel stack without systemd.
 #
-#   deploy/public.sh          start Caddy + cloudflared (tabula.danielyx.net)
+#   deploy/public.sh          start Caddy + cloudflared (tabula.yuxuanz.xyz)
 #   deploy/public.sh stop     stop the processes started by this script
 #   deploy/public.sh status   show pid/log state
 #
 # Caddy listens on 127.0.0.1:8080 and proxies to uvicorn on 127.0.0.1:8000.
-# cloudflared runs a named tunnel (tabula) to tabula.danielyx.net.
+# cloudflared runs a named tunnel (tabula) to tabula.yuxuanz.xyz.
 #
 # This script does not start uvicorn; run the app first:
 #   .venv/bin/python3 -m webapp.server --host 127.0.0.1 --port 8000
