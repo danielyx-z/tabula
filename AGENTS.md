@@ -382,6 +382,10 @@ is off by default; enable it only if memory becomes tight.
   This is done server-side, not with alphaTab's synth, because alphaTab's
   clock is the score's tempo map (up to ~0.5 s off the recording) while the
   FluidSynth render sits exactly on the recording's timeline for mixing.
+- **No resident models** — the web server never loads torch. MuScriptor and
+  T5 are one-shot processes per take, so an idle server holds no GPU memory;
+  do not add a model cache or idle-unload timer. `stitch_tab.py` starts the
+  decoder with `die_with_parent`, so a timed-out stage cannot orphan it.
 - **CPU fallback** — the GPU is often shared (an Isaac Lab training run holds
   ~6.4 GB of the 8 GB card). `midi2tab.py` catches CUDA OOM (including
   `CUBLAS_STATUS_ALLOC_FAILED`) while loading or decoding and finishes on the

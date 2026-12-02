@@ -21,8 +21,10 @@ The stage can be resumed with ``--stage audio|tab|stitch|all``.
 from __future__ import annotations
 
 import argparse
+import ctypes
 import json
 import os
+import signal
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -152,6 +154,20 @@ def run_stage_audio(args: argparse.Namespace, out: Path, grid_ticks: int) -> dic
     return run_stage_align(args, out, grid_ticks)
 
 
+_LIBC = ctypes.CDLL(None) if sys.platform == "linux" else None
+_PR_SET_PDEATHSIG = 1
+
+
+def die_with_parent() -> None:
+    """``preexec_fn``: have the kernel kill this child if its parent dies.
+
+    The web server kills only this script when a take times out.  Without this
+    the T5 decoder underneath would keep running and keep its GPU memory.
+    """
+    if _LIBC is not None:
+        _LIBC.prctl(_PR_SET_PDEATHSIG, signal.SIGKILL)
+
+
 def run_stage_tab(args: argparse.Namespace, out: Path) -> Path:
     tab_dir = out / "tabula"
     final_json = tab_dir / "final.json"
@@ -207,6 +223,7 @@ def run_stage_tab(args: argparse.Namespace, out: Path) -> Path:
             stdout=log,
             stderr=subprocess.STDOUT,
             text=True,
+            preexec_fn=die_with_parent,
         )
     if process.returncode != 0:
         tail = "\n".join(log_path.read_text(encoding="utf-8").splitlines()[-40:])
