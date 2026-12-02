@@ -244,17 +244,43 @@ def fix_chord_spans(
 # onset list is tiny (at most six notes) so this is cheap; the beam is what
 # makes "don't move the hand unless you have to" a global choice within a bar.
 _MAX_VOICINGS = 40
-_BEAM_WIDTH = 8
+_BEAM_WIDTH = 16
+
+
+def _stretch(frets) -> float:
+    """Physical stretch of a fretted group, in nut-position fret widths.
+
+    Frets get narrower up the neck (width ~ 2**(-f/12)), so the same fret
+    span is a longer reach at the nut than at the seventh fret.  This is why a
+    player moves a stretchy shape up instead of squeezing it in at fret 1-4.
+    """
+    fretted = [f for f in frets if f > 0]
+    if len(fretted) < 2:
+        return 0.0
+    lo, hi = min(fretted), max(fretted)
+    return (2 ** (-(lo - 0.5) / 12) - 2 ** (-(hi + 0.5) / 12)) * 12 / 0.693
+
+
+def _span_limit(combo, max_span: int) -> int:
+    """Hand span allowed for a voicing: a 4-fret reach is only comfortable
+    once the frets have narrowed, so near the nut the limit is one fret less.
+    (The measure search may still fall back to ``max_span`` if nothing fits.)"""
+    fretted = [f for _, f in combo if f > 0]
+    if fretted and min(fretted) <= 2:
+        return max(1, max_span - 1)
+    return max_span
 
 
 def _voicing_cost(combo, predicted) -> float:
     frets = [f for _, f in combo]
+    span = fret_span(frets)
     return (
-        1.00 * max(frets)
+        0.60 * max(frets)
         + 0.50 * sum(1 for f in frets if f > SOFT_FRET)
         + 0.12 * sum(1 for f in frets if f != 0)
-        + 0.06 * sum(frets)
-        + 0.60 * fret_span(frets)
+        + 0.04 * sum(frets)
+        + 0.60 * span
+        + 1.60 * max(0.0, _stretch(frets) - 2.2)
         + 0.15 * sum(0 if c == p else 1 for c, p in zip(combo, predicted))
     )
 
@@ -287,6 +313,26 @@ def _move_cost(previous, current) -> float:
     return cost
 
 
+HIGH_REACH = 6       # how far above max_fret the measure search may look
+HAND_SPAN = 4        # frets one hand position covers without shifting
+HAND_WINDOW = 3      # consecutive onsets that count as one hand position
+HAND_PENALTY = 1.4   # cost per fret beyond HAND_SPAN inside the window
+
+
+def _hand_cost(recent: list, combo) -> float:
+    """Penalty when the last few onsets cannot be reached from one hand position.
+
+    Open strings are free, so only fretted notes count.  Looking across onsets
+    (not just inside a chord) is what stops a line from alternating between,
+    say, fret 2 and fret 7 when a position higher up keeps it under the hand.
+    """
+    fretted = [f for voicing in recent[-(HAND_WINDOW - 1):] for _, f in voicing if f > 0]
+    fretted += [f for _, f in combo if f > 0]
+    if len(fretted) < 2:
+        return 0.0
+    return HAND_PENALTY * max(0, max(fretted) - min(fretted) - HAND_SPAN)
+
+
 def _onset_voicings(
     notes: list[DecodedNote],
     idxs: list[int],
@@ -312,10 +358,10 @@ def _onset_voicings(
         for candidate in sorted(
             cands, key=lambda c: (c[1], 0 if c[1] == 0 else 1, c[0])
         ):
-            if max_fret is not None and candidate[1] > max_fret:
+            if max_fret is not None and candidate[1] > max_fret + HIGH_REACH:
                 continue
             keep.append(candidate)
-            if len(keep) >= 4:
+            if len(keep) >= 5:
                 break
         # A familiar shape may live above the low-position window; keep those
         # positions so the chord prior can actually choose them.
@@ -333,7 +379,7 @@ def _onset_voicings(
         strings = [c[0] for c in combo]
         if len(set(strings)) != len(strings):
             continue
-        if fret_span(f for _, f in combo) > max_span:
+        if fret_span(f for _, f in combo) > _span_limit(combo, max_span):
             continue
         cost = _voicing_cost(combo, predicted_positions) - _shape_bonus(combo, shapes)
         scored.append((cost, tuple(combo)))
@@ -412,6 +458,7 @@ def optimise_measure_fingering(
                     step = local_cost
                     if previous is not None:
                         step += _move_cost(previous, combo)
+                    step += _hand_cost([c for _, c in path[-(HAND_WINDOW - 1):]], combo)
                     expanded.append(
                         (cost + step, combo, path + [(idxs, combo)])
                     )
