@@ -11,10 +11,10 @@ PyTorch 2.5.1+cu121.
 | Convert GuitarSet | `scripts/preprocess_guitarset.py` | 360 tracks, 62,476 notes, 38,052 onsets |
 | Dataset invariants | `scripts/verify.py` | **all invariants hold** |
 | Vocabulary | `scripts/build_vocab.py` | **248 tokens**, 11 TIME_SHIFT |
-| Quantisation test | `tests/test_metrics.py` | every 20-tick multiple decomposes exactly |
+| Quantisation test | `tests/test_core.py` | every 20-tick multiple decomposes exactly |
 | Training | `python -m model.train` | steps-based, no partial grad-accum, rhythm metrics |
 | Inference | `scripts/midi2tab.py` | final MIDI + tab + report |
-| Unit tests | `test_core.py`, `test_metrics.py`, `test_synth.py`, `test_chunk.py` | all checks passed |
+| Unit tests | `test_core.py`, `test_synth.py`, `test_chunk.py` | all checks passed |
 
 ## 1. Chord grouping
 
@@ -97,7 +97,7 @@ PYTHONPATH=src .venv/bin/python3 -m model.train \
   --max-steps 30000 \
   --eval-every 500 --eval-loss-batches 0 \
   --eval-batches 10 --metrics-every 2500 \
-  --save-every 2500 --postproc full
+  --save-every 2500
 ```
 
 - `eval_every`: fast teacher-forced validation loss on **all** validation chunks.
@@ -140,7 +140,6 @@ Outputs and the fingering rules are described in `FORMATS.md` section 8.
 
 ```
 tests/test_core.py          all checks passed
-tests/test_metrics.py       all checks passed
 tests/test_synth.py         all checks passed
 tests/test_chunk.py         all checks passed
 tests/test_fingering.py     all checks passed

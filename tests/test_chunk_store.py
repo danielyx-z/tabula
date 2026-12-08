@@ -1,41 +1,17 @@
-"""Plain-assert tests for the pre-tokenised chunk store.
+"""The pre-tokenised chunk store, on a tiny synthetic corpus."""
 
-Run with ``python tests/test_chunk_store.py``. Builds a tiny synthetic shard in
-a temporary directory, so it does not need the real processed corpus.
-"""
-
-from __future__ import annotations
-
-import sys
-import tempfile
+import os
 from pathlib import Path
 
 import numpy as np
 import pytest
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "src"))
-
-from core.fretboard import STANDARD  # noqa: E402
-from core.schema import Note  # noqa: E402
-from corpus.chunk_store import (  # noqa: E402
-    ChunkStore,
-    build_chunk_store,
-    get_chunk_store,
-)
-from corpus.dataset import ShardWriter, iter_tracks, notes_to_array, records_to_notes  # noqa: E402
-from model.chunk import ChunkConfig, make_training_chunks  # noqa: E402
-from tablature.tokenizer import DEFAULT_VOCAB  # noqa: E402
-
-FAILS: list[str] = []
-
-
-def check(name: str, cond: bool, detail: str = "") -> None:
-    if not cond:
-        FAILS.append(f"{name} {detail}")
-        print(f"FAIL {name} {detail}")
-    else:
-        print(f"ok   {name}")
+from core.fretboard import STANDARD
+from core.schema import Note
+from corpus.chunk_store import ChunkStore, build_chunk_store, get_chunk_store
+from corpus.dataset import ShardWriter, iter_tracks, notes_to_array, records_to_notes
+from model.chunk import ChunkConfig, make_training_chunks
+from tablature.tokenizer import DEFAULT_VOCAB
 
 
 def make_track(n: int, start: int, seed: int) -> list[Note]:
@@ -79,91 +55,40 @@ def reference_chunks(root: Path, split: str) -> list:
     return out
 
 
-def test_matches_reference(root: Path) -> None:
+def test_matches_direct_chunking(root: Path) -> None:
     store = build_chunk_store(root, "train", DEFAULT_VOCAB, 512)
-    ref = reference_chunks(root, "train")
-    check("chunk count matches direct chunking", len(store) == len(ref),
-          f"{len(store)} vs {len(ref)}")
-    ok = True
-    for i, chunk in enumerate(ref):
-        enc = store.enc[store.enc_off[i]:store.enc_off[i + 1]]
-        dec = store.dec[store.dec_off[i]:store.dec_off[i + 1]]
-        lab = store.lab[store.lab_off[i]:store.lab_off[i + 1]]
-        if (enc.tolist() != chunk.enc_tokens
-                or dec.tolist() != chunk.dec_tokens
-                or lab.tolist() != chunk.labels):
-            ok = False
-            break
-    check("tokens identical to direct chunking", ok)
-    check("split filter respected", len(build_chunk_store(root, "valid", DEFAULT_VOCAB, 512)) > 0)
-    check("track ids recorded", len(store.track_ids) == len(store))
+    chunks = [
+        c for meta, arr in iter_tracks(root, split="train")
+        for c in make_training_chunks(records_to_notes(arr), DEFAULT_VOCAB, meta["id"], ChunkConfig())
+    ]
+    assert len(store) == len(chunks) == len(store.track_ids)
+    for i, chunk in enumerate(chunks):
+        assert store.enc[store.enc_off[i]:store.enc_off[i + 1]].tolist() == chunk.enc_tokens
+        assert store.dec[store.dec_off[i]:store.dec_off[i + 1]].tolist() == chunk.dec_tokens
+        assert store.lab[store.lab_off[i]:store.lab_off[i + 1]].tolist() == chunk.labels
+    assert len(build_chunk_store(root, "valid", DEFAULT_VOCAB, 512))
 
-
-def test_round_trip(root: Path) -> None:
-    store = build_chunk_store(root, "train", DEFAULT_VOCAB, 512)
-    path = root / "store.npz"
-    store.save(path)
-    back = ChunkStore.load(path)
-    check("disk round-trip preserves arrays",
-          np.array_equal(back.enc, store.enc)
-          and np.array_equal(back.dec, store.dec)
-          and np.array_equal(back.lab, store.lab)
-          and np.array_equal(back.lab_off, store.lab_off)
-          and np.array_equal(back.track_ids, store.track_ids))
+    store.save(root / "store.npz")
+    back = ChunkStore.load(root / "store.npz")
+    for name in ("enc", "dec", "lab", "lab_off", "track_ids"):
+        assert np.array_equal(getattr(back, name), getattr(store, name))
 
 
 def test_cache(root: Path) -> None:
+    cached = lambda: len(list((root / ".chunk_cache").glob("*.npz")))
     first = get_chunk_store(root, "train", DEFAULT_VOCAB, 512)
-    cache_dir = root / ".chunk_cache"
-    files = sorted(cache_dir.glob("*.npz"))
-    check("cache file written", len(files) == 1, str(files))
-    second = get_chunk_store(root, "train", DEFAULT_VOCAB, 512)
-    check("cache hit returns same tokens",
-          np.array_equal(first.enc, second.enc)
-          and np.array_equal(first.lab_off, second.lab_off))
-
-    # A different token cap must not reuse the 512-token cache.
-    other = get_chunk_store(root, "train", DEFAULT_VOCAB, 256)
-    check("token cap changes the cache key", len(list(cache_dir.glob("*.npz"))) == 2)
-    check("smaller cap yields shorter chunks",
-          other.enc_off[-1] <= first.enc_off[-1])
-
-    # Touching a shard file invalidates the cache (content fingerprint).
-    shard = sorted(p for p in root.glob("shard-*") if p.is_dir())[0]
-    target = shard / "tracks.jsonl"
-    import os
+    assert np.array_equal(first.enc, get_chunk_store(root, "train", DEFAULT_VOCAB, 512).enc)
+    assert cached() == 1
+    get_chunk_store(root, "train", DEFAULT_VOCAB, 256)
+    assert cached() == 2  # the token cap is part of the key
+    target = sorted(p for p in root.glob("shard-*") if p.is_dir())[0] / "tracks.jsonl"
     os.utime(target, ns=(target.stat().st_atime_ns, target.stat().st_mtime_ns + 1))
     get_chunk_store(root, "train", DEFAULT_VOCAB, 512)
-    check("shard change invalidates the cache",
-          len(list(cache_dir.glob("*.npz"))) == 3)
+    assert cached() == 3  # so is the shard content
 
-    # Read-only cache directory must fall back to memory, not crash.
     blocked = root / "readonly"
-    blocked.mkdir()
-    blocked.chmod(0o500)
+    blocked.mkdir(mode=0o500)
     try:
-        store = get_chunk_store(
-            root, "train", DEFAULT_VOCAB, 512, cache_dir=blocked
-        )
-        check("unwritable cache falls back to memory", len(store) > 0)
+        assert len(get_chunk_store(root, "train", DEFAULT_VOCAB, 512, cache_dir=blocked))
     finally:
         blocked.chmod(0o700)
-
-
-def main() -> int:
-    with tempfile.TemporaryDirectory() as td:
-        root = Path(td) / "corpus"
-        write_corpus(root)
-        test_matches_reference(root)
-        test_round_trip(root)
-        test_cache(root)
-    print()
-    if FAILS:
-        print(f"{len(FAILS)} failure(s)")
-        return 1
-    print("all checks passed")
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

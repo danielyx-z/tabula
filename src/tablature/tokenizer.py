@@ -52,12 +52,6 @@ def parse_note_on(tok: str) -> int:
 
 
 
-def parse_tab(tok: str) -> tuple[int, int]:
-    assert tok.startswith("TAB<") and tok.endswith(">")
-    s, f = tok[4:-1].split(",")
-    return int(s), int(f)
-
-
 @dataclass(frozen=True)
 class Vocab:
     """Frozen vocabulary with string<->id mappings."""

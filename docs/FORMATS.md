@@ -119,8 +119,7 @@ NOTE_ON<55>  TIME_SHIFT<120>  NOTE_OFF<55>  TIME_SHIFT<60>  NOTE_ON<57> ...
 * A shift of 960 costs one token; an odd value such as 340 costs three
   (`240 + 60 + 40`). A 640-tick triplet quarter is `480 + 120 + 40`.
 * Note-offs carry their own `TIME_SHIFT` when the clock advances.
-* At inference, a ~20-note chunk is prefixed with the previous chunk's last
-  note as context. `base_t` is the context onset, so events are relative.
+* Windows start at the previous note's onset (`base_t`), so events are relative.
 
 ## 6. Decoder tokens (model output)
 
@@ -134,9 +133,6 @@ Built by `notes_to_target()` and produced by the model:
 * One context `TAB<s,f>` may follow it during inference.
 * `TAB<s,f>` only at note onsets. **There are no note-offs.**
 * `TIME_SHIFT<n>` is emitted whenever the clock advances.
-
-Because there are no note-offs, `src/tablature/stream.py` infers a note's
-duration from the next onset on the same string, capped at 960 ticks.
 
 **Chord onset ordering:** within a shared onset, `TAB` tokens appear in
 strictly ascending string order (`s=1` low E → `s=6` high E), regardless of

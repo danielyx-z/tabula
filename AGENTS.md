@@ -11,14 +11,11 @@ Tablature Transcription** (Hamberger et al., arXiv:2506.14223, ICMC 2025).
   `d_kv=64`, 3 encoder/3 decoder layers, 4 heads). The project vocabulary
   is 248 tokens for GuitarSet.
 - The paper does **not** define a training-time alignment loss, note-count head,
-  or pitch-constrained training loss. Do not reintroduce them. Its alignment
-  step is post-processing: overlap correction + ±5-note neighbor search.
-- Training chunks: 512 encoder tokens. Inference chunks: 20 notes with the
-  previous note as context in encoder and decoder.
+  or pitch-constrained training loss. Do not reintroduce them.
+- Training chunks: 512 encoder tokens. In the app the model is not free-run:
+  `model/score.py` scores positions over overlapping 512-token windows.
 - Time is quantised to a 20-tick grid (PPQ 960). `TIME_SHIFT` tokens are
   compositional (11 values: 20..3840). Onsets/durations are snapped to this grid.
-- Rhythm metrics (onset hit rate, IOI/duration MAE) are computed on raw
-  model output; post-processing assigns GT timing and is not rhythm-meaningful.
 
 ## Training is user-driven
 
@@ -88,8 +85,7 @@ Evaluate a checkpoint without training:
 
 ```bash
 PYTHONPATH=src .venv/bin/python3 scripts/eval_checkpoint.py \
-  --checkpoint runs/pretrain_t5_guitarset/best --tracks 10 --postproc full \
-  --context-mode pred
+  --checkpoint runs/pretrain_t5_guitarset/best --tracks 10
 ```
 
 ## Cluster setup
@@ -131,8 +127,7 @@ PYTHONPATH=src .venv/bin/python3 -m model.train \
   --eval-loss-batches 0 \
   --eval-batches 10 \
   --metrics-every 2500 \
-  --save-every 2500 \
-  --postproc full
+  --save-every 2500
 ```
 
 `max_steps` counts **optimizer steps** (micro-batches / grad_accum). With
@@ -144,21 +139,18 @@ Evaluation is two-tier:
 
 - every `eval_every`: fast teacher-forced validation loss on all validation
   chunks; used for early stopping and `best/` checkpoint;
-- every `metrics_every`: full-track greedy decoding for raw and post-processed
-  tab/pitch/rhythm metrics. This is expensive, so it is less frequent.
+- every `metrics_every`: whole-track tab accuracy (the T5's own pick and the
+  solver's path). Less frequent.
 
-Use `--eval-beam 1` for the paper-style greedy default. `--grad-checkpointing`
-is off by default; enable it only if memory becomes tight.
+Every `TrainConfig` field is a flag. `--grad-checkpointing` is off by default; enable it only if memory becomes tight.
 
 ## Files that matter
 
 - `src/model/model.py` — paper-config T5 factory.
 - `src/tablature/tokenizer.py` — v3 event/target encoding.
-- `src/model/chunk.py` — 512-token train windows / 20-note inference chunks.
-- `src/tablature/postproc.py` — overlap correction + neighbor search.
-- `src/tablature/metrics.py` — tab/pitch accuracy, difficulty, **rhythm**.
-- `src/model/train.py` — training, validation loss, full metrics.
-- `src/model/decode.py` — T5 generation helpers.
+- `src/model/chunk.py` — 512-token train windows.
+- `src/model/score.py`, `src/tablature/fingering.py` — see "Fingering" below.
+- `src/model/train.py` — training, validation loss, whole-track metrics.
 - `src/core/quantise.py` — 20-tick grid, shift decomposition, `quantise_notes`,
   **`ticks_to_seconds(tick, tempo_changes, ppq)`** converts tick → seconds
   following a tempo map.

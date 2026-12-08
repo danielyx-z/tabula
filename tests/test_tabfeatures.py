@@ -8,7 +8,6 @@ not depend on any external recording.
 from __future__ import annotations
 
 import math
-import sys
 from pathlib import Path
 
 import numpy as np
@@ -16,17 +15,14 @@ import pretty_midi
 import pytest
 import soundfile as sf
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(ROOT / "src"))
 
-from tabfeatures.audio_events import detect_audio_events  # noqa: E402
-from tabfeatures.dead import trim_notes_for_dead  # noqa: E402
-from tabfeatures.gp5 import build_gp5  # noqa: E402
-from tabfeatures.hp import infer_hp  # noqa: E402
-from tabfeatures.reconcile import align_events, read_midi_notes  # noqa: E402
-from tabfeatures.render import render_tab_with_features  # noqa: E402
-from tabfeatures.ticks import (  # noqa: E402
+from tabfeatures.audio_events import detect_audio_events
+from tabfeatures.dead import trim_notes_for_dead
+from tabfeatures.gp5 import build_gp5
+from tabfeatures.hp import infer_hp
+from tabfeatures.reconcile import align_events, read_midi_notes
+from tabfeatures.render import render_tab_with_features
+from tabfeatures.ticks import (
     parse_grid,
     seconds_to_tick,
     snap_tick,

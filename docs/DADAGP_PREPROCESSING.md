@@ -252,7 +252,7 @@ PYTHONPATH=src .venv/bin/python -m model.train \
   --output-dir runs/pretrain_t5_dadagp \
   --batch-size 128 --grad-accum 1 --bf16 \
   --max-steps 30000 --eval-every 1000 \
-  --metrics-every 5000 --save-every 2500 --postproc full
+  --metrics-every 5000 --save-every 2500
 
 # Stage 2 — fine-tune on GuitarSet (same vocab file):
 PYTHONPATH=src .venv/bin/python -m model.train \

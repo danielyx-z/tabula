@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import math
-import sys
 from pathlib import Path
 
 import numpy as np
@@ -11,17 +10,14 @@ import pretty_midi
 import pytest
 import soundfile as sf
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(ROOT / "src"))
 
-from tabfeatures.deadnotes.features import (  # noqa: E402
+from tabfeatures.deadnotes.features import (
     FEATURE_NAMES,
     FeatureConfig,
     extract_group_rows,
 )
-from tabfeatures.deadnotes.inference import apply_predictions  # noqa: E402
-from tabfeatures.midi_groups import load_note_groups  # noqa: E402
+from tabfeatures.deadnotes.inference import apply_predictions
+from tabfeatures.midi_groups import load_note_groups
 
 
 def _write_chord_midi(path: Path) -> None:

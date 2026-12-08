@@ -2,14 +2,10 @@
 
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(ROOT / "src"))
 
-from transcribe import muscriptor  # noqa: E402
+from transcribe import muscriptor
 
 
 def _fake_weights(root: Path, size: str) -> None:

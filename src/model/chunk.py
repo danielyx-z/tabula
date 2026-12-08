@@ -1,15 +1,7 @@
-"""Chunking that follows the Fretting-Transformer paper.
+"""Fill 512-token training examples with notes, never splitting a chord.
 
-* Training: sequences are filled up to ``max_tokens`` (512) with notes.
-* Inference: chunks of about 20 notes.  The last note of the previous chunk
-  is repeated at the start of both the encoder and the decoder, which is the
-  paper's context carry-over rule.
-* Chords (notes with the same onset) are never split across a chunk boundary.
-  A chunk may therefore contain a few notes more or fewer than 20.
-
-The decoder is prompted with the previous note's TAB token only.  The encoder
-keeps the previous note's complete ON/OFF events, so the model still sees its
-duration.
+Each example repeats the previous note in the encoder, and its TAB in the
+decoder, as the paper's context carry-over does.
 """
 
 from __future__ import annotations
@@ -21,9 +13,7 @@ from core.schema import Note
 from tablature.tokenizer import EOS_TOKEN, Vocab, notes_to_events, notes_to_target, tab_token
 
 # Paper values.
-K = 20                 # inference window size, in notes
 CONTEXT_NOTES = 1      # previous chunk's last note
-L = CONTEXT_NOTES      # backwards-compatible alias
 MAX_TOKENS = 512       # paper training sequence length
 
 
@@ -39,7 +29,6 @@ class Chunk:
 
 @dataclass(frozen=True)
 class ChunkConfig:
-    k: int = K
     context_notes: int = CONTEXT_NOTES
     max_tokens: int = MAX_TOKENS
     # 0 = grow training windows until the token cap; >0 is useful for debugging.
@@ -84,8 +73,6 @@ def _build_chunk(
     vocab: Vocab,
     track_id: Any,
     cfg: ChunkConfig,
-    *,
-    training: bool,
 ) -> Chunk:
     current = notes[start:end]
     context = (
@@ -104,13 +91,8 @@ def _build_chunk(
         [vocab[tab_token(context.s, context.f)]] if context is not None else []
     )
 
-    if training:
-        dec_tokens = [eos_id] + context_ids + target_ids
-        labels = [-100] * len(context_ids) + target_ids + [eos_id]
-    else:
-        # Generation prompt: start symbol plus the previous note's TAB.
-        dec_tokens = [eos_id] + context_ids
-        labels = []
+    dec_tokens = [eos_id] + context_ids + target_ids
+    labels = [-100] * len(context_ids) + target_ids + [eos_id]
 
     return Chunk(
         enc_tokens=enc_ids,
@@ -138,7 +120,7 @@ def _fits(
     track_id: Any,
     cfg: ChunkConfig,
 ) -> bool:
-    chunk = _build_chunk(notes, start, end, vocab, track_id, cfg, training=True)
+    chunk = _build_chunk(notes, start, end, vocab, track_id, cfg)
     return (
         len(chunk.enc_tokens) <= cfg.max_tokens
         and len(chunk.dec_tokens) <= cfg.max_tokens
@@ -169,7 +151,7 @@ def make_training_chunks(
                 # Fall back to the pre-adjustment boundary (which we know fit).
                 end = min(start + cfg.training_chunk_notes, total)
             chunks.append(
-                _build_chunk(notes, start, end, vocab, track_id, cfg, training=True)
+                _build_chunk(notes, start, end, vocab, track_id, cfg)
             )
             start = end
             continue
@@ -211,42 +193,8 @@ def make_training_chunks(
                     best = end
                     break
         chunks.append(
-            _build_chunk(notes, start, best, vocab, track_id, cfg, training=True)
+            _build_chunk(notes, start, best, vocab, track_id, cfg)
         )
         start = best
 
     return chunks
-
-
-def make_inference_chunks(
-    notes: list[Note],
-    vocab: Vocab,
-    track_id: Any,
-    cfg: ChunkConfig = CFG,
-) -> list[Chunk]:
-    """Split a track into 20-note chunks with one note of context carry-over."""
-    if not notes:
-        return []
-
-    notes = sorted(notes, key=lambda n: (n.t, n.s, n.pitch, n.f))
-    total = len(notes)
-    chunks: list[Chunk] = []
-    start = 0
-    while start < total:
-        end = min(start + max(1, cfg.k), total)
-        end = _avoid_chord_split(notes, start, end, total)
-        chunk = _build_chunk(notes, start, end, vocab, track_id, cfg, training=False)
-        # A pathological 20-note chunk can exceed the encoder budget; the
-        # paper's chunks normally fit comfortably, so truncation is a safety net.
-        if len(chunk.enc_tokens) > cfg.max_tokens:
-            chunk = Chunk(
-                enc_tokens=chunk.enc_tokens[: cfg.max_tokens],
-                dec_tokens=chunk.dec_tokens,
-                labels=[],
-                meta=chunk.meta,
-            )
-        chunks.append(chunk)
-        start = end
-    return chunks
-
-

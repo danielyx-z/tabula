@@ -2,18 +2,13 @@
 
 from __future__ import annotations
 
-import sys
 import threading
 import time
-from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(ROOT / "src"))
 
-from webapp import job_queue  # noqa: E402
+from webapp import job_queue
 
 
 def test_queued_take_gets_an_eta_and_the_running_one_does_not(tmp_path) -> None:
