@@ -39,7 +39,7 @@ is tied to a specific transcription.
 
 ## 2. MIDI input
 
-Accepted by `scripts/midi2tab.py` and `src/cli.py`: `.mid` / `.midi`.
+Accepted by `scripts/midi2tab.py`: `.mid` / `.midi`.
 MuScriptor's exported MIDI may carry a `muscriptor:bar_offset=` marker; the
 labeller/classifier subtract that value from their audio-facing timestamps but
 leave MIDI ticks unchanged.  The tab model consumes the MIDI ticks as-is.
@@ -174,55 +174,31 @@ The checkpoint's `config.vocab_size` must equal the vocabulary size.
 
 ## 8. Exported artefacts
 
-`scripts/midi2tab.py` writes everything below into `--out-dir`.
+`scripts/midi2tab.py` writes into `--out-dir`:
 
-| File | Format | Source |
-| --- | --- | --- |
-| `input.mid` | MIDI, type 1 | parsed input notes (source tempo map preserved) |
-| `raw.mid` | MIDI, type 1 | model tokens only (source tempo map preserved) |
-| `final.mid` | MIDI, type 1 | input pitch/timing + playable fingering (auto capo, `--max-fret` soft cap; source tempo map preserved) |
-| `input.wav` | 44.1 kHz mono | synthesis of `input.mid` |
-| `raw.wav` | 44.1 kHz mono | synthesis of `raw.mid` |
-| `final.wav` | 44.1 kHz mono | synthesis of `final.mid` |
-| `input.json`, `raw.json`, `final.json` | JSON lists | notes as `{t, dur, pitch, s, f}`; `final.json` frets are capo-relative (capo in `report.json`) |
-| `raw_tab.txt` | ASCII tab | the model's own fingering at capo 0 (uncorrected) |
-| `final_tab.txt` | ASCII tab | capo-relative fingering of `final.mid`, with a `Capo: N` header when `N > 0` |
-| `report.json` | JSON | counts, alignment metrics, capo trials, post-processing stats, rhythm metrics |
+| File | Content |
+| --- | --- |
+| `final.json` | notes as `{t, dur, pitch, s, f}`, capo-relative frets; `harmonic: true` marks an artificial harmonic (`pitch` is the sounding pitch, an octave above the fretted note) |
+| `final.mid` | the same notes, one track per string, source tempo map preserved |
+| `final_tab.txt` | ASCII tab with a `Capo: N` header when `N > 0` |
+| `report.json` | capo, note counts, harmonics, `dropped_chord_tones` |
 
-### Pitch and fingering provenance
+### Fingering
 
-`raw.mid` is the model's own token stream: onsets come from generated
-`TIME_SHIFT` tokens and pitches from generated `TAB<s,f>` tokens. It is left
-uncorrected on purpose, so it shows the model's own over/under-generation and
-pitch errors.
+The input MIDI is ground truth for pitch and time.  `model/score.py` asks the
+T5 how likely each position of each note is (fixed timeline, 512-token
+overlapping windows).  `tablature/fingering.py` then solves the whole piece at
+once: only shapes one hand can hold are considered (reach 2 frets up to
+position 7, else 3; four fingers, barre included), moving the hand costs more
+the less time there is, and ringing notes are cut when their finger or string is
+needed.  A chord that cannot be held loses its least important note (duplicated
+pitch class, then inner, then bass; the melody last).  A chord of up to three
+notes with no ordinary fingering may instead play its melody note as an
+artificial harmonic.
 
-`final.mid` starts from the **input** MIDI, which is ground truth for pitch,
-onset and duration. For each input note the post-processor chooses a playable
-(string, fret) that produces the input pitch
-(`pitch = tuning[string] + capo + fret`); the model's string is a tie-breaker,
-not a hard constraint. The capo-relative fret is derived from the pitch, so
-every surviving note is pitched exactly. `raw.mid` is where the model's own
-pitch predictions remain visible.
-
-`final.mid` normally contains the same notes as the input. The one exception
-is an unplayable chord: if the best full voicing needs a fret of 10 or more,
-`drop_unplayable_chord_tones` may remove **one inner tone** (preferring a
-duplicated pitch class and a compact hand shape). This is rare and is listed
-in `report.json` under `dropped_chord_tones`; `final_comparison` then shows
-coverage below 1.0. `raw.mid` is never modified this way.
-
-### Capo
-
-The workbench can fix a capo (`Auto`, `Off`, or 1–6).  With `--capo auto`
-the final fingering is chosen by scanning every feasible capo from 0 up to
-`min(6, --max-capo, min_input_pitch - 40)` and keeping the capo with the best
-lexicographic key: maximum relative fret, number of notes above 6, dropped
-notes, open strings, fret sum, residual span. A capo above `min_pitch - 40`
-would need downtuning and is never considered. The capo is recorded in
-`report.json` (`capo`, `capo_feasible_max`, `capo_scores`), and the tab gets a
-`Capo: N` header. All frets in `final.json`, `final_tab.txt` and the final
-fingering are **capo-relative**; sounding pitches (MIDI/WAV) are unchanged by
-the capo. `raw.mid` and `raw_tab.txt` stay at capo 0 (honest model output).
+`--capo auto` solves every capo from 0 to `min(6, --max-capo, min_pitch - 40)`
+without the model, keeps the cheapest, then asks the model about the song
+transposed down by that capo.
 
 ### WAV synthesis
 

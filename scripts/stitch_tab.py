@@ -198,9 +198,6 @@ def run_stage_tab(args: argparse.Namespace, out: Path) -> Path:
         str(checkpoint),
         "--vocab",
         str(vocab),
-        "--no-audio",
-        "--beam",
-        str(args.beam),
         "--capo",
         str(args.capo),
         "--max-capo",
@@ -508,6 +505,9 @@ def run_stage_stitch(args: argparse.Namespace, out: Path, grid_ticks: int) -> di
         )
     else:
         features, hp_review = {}, []
+    for note in final_notes:  # a harmonic is plucked, never hammered or pulled
+        if note.get("harmonic"):
+            features.pop((int(note["t"]), int(note["s"])), None)
 
     overlay_path = (
         _user_path(args.articulations)
@@ -676,7 +676,6 @@ def build_parser() -> argparse.ArgumentParser:
         default="vocab/canonical.json",
         help="Tabula vocab JSON",
     )
-    parser.add_argument("--beam", type=int, default=4, help="midi2tab beam size")
     parser.add_argument(
         "--capo",
         default="auto",

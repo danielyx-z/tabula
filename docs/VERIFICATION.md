@@ -13,7 +13,7 @@ PyTorch 2.5.1+cu121.
 | Vocabulary | `scripts/build_vocab.py` | **248 tokens**, 11 TIME_SHIFT |
 | Quantisation test | `tests/test_metrics.py` | every 20-tick multiple decomposes exactly |
 | Training | `python -m model.train` | steps-based, no partial grad-accum, rhythm metrics |
-| Inference | `scripts/midi2tab.py` | input/raw/final MIDI + WAV + tab + report |
+| Inference | `scripts/midi2tab.py` | final MIDI + tab + report |
 | Unit tests | `test_core.py`, `test_metrics.py`, `test_synth.py`, `test_chunk.py` | all checks passed |
 
 ## 1. Chord grouping
@@ -131,35 +131,10 @@ New best validation loss: 6.xxxx
 ```bash
 python scripts/midi2tab.py /path/to/song.mid \
     --checkpoint runs/finetune_t5_guitarset/best --vocab vocab/canonical.json \
-    --out-dir out/song --beam 4 --max-fret 6 --capo auto
+    --out-dir out/song --capo auto
 ```
 
-`--capo auto` scans every feasible capo (0 up to
-`min(--max-capo (default 6), min_pitch - 40)`);
-use `--capo off` or `--capo N` to force one. `--max-fret` is a soft cap
-(default 6); frets above it are used only when no lower position exists.
-The CLI writes:
-- `input.mid` — quantised input (one track per string)
-- `raw.mid` — model's own output: onsets from generated `TIME_SHIFT`, pitches from `TAB`
-- `final.mid` — input pitch/timing + a playable fingering (auto capo, soft `--max-fret` cap; pitch exact for every surviving note)
-- `input.wav` / `raw.wav` / `final.wav` — FluidSynth (SoundFont) render
-- `final_tab.txt` — capo-relative ASCII tab of the corrected fingering (`Capo: N` header)
-- `report.json` — pitch/tab accuracy, capo trials, rhythm metrics, post-processing stats and any dropped chord tones
-
-`input.mid`, `raw.mid` and `final.mid` have different hashes. Each is written
-one track per string so the fingering is stored.
-
-`raw.mid` is deliberately uncorrected: onsets come from generated `TIME_SHIFT`
-and pitches from generated `TAB<s,f>`, so it shows the model's own errors.
-`final.mid` takes pitch, onset and duration from the input MIDI (ground truth)
-and chooses a playable (string, fret) for each note; the model's string is a
-tie-breaker, not a hard constraint. The fret is derived from the input pitch
-and capo (`fret = pitch - tuning[string] - capo`), so every surviving note is
-pitched exactly. If a full chord voicing would need a fret of 10 or more, the
-pass may drop one inner tone (listed in `report.json`); otherwise the note
-count is unchanged. Chunk generation is trimmed to each chunk's own note
-window, which removed duplicate notes and backwards time jumps at chunk
-boundaries.
+Outputs and the fingering rules are described in `FORMATS.md` section 8.
 
 ## 7. Tests
 
@@ -168,7 +143,7 @@ tests/test_core.py          all checks passed
 tests/test_metrics.py       all checks passed
 tests/test_synth.py         all checks passed
 tests/test_chunk.py         all checks passed
-tests/test_playability.py   all checks passed
+tests/test_fingering.py     all checks passed
 ```
 
 `test_metrics.py` asserts:
@@ -190,9 +165,9 @@ substantial low-frequency energy.
 - Decoder `TAB` tokens within a chord onset are strictly string-ascending
 - 512-token cap never exceeded after chord-boundary adjustment
 
-`test_playability.py` checks capo-relative positions, open-string preference,
-the uncapped low-max-fret fallback (73/66), one-tone chord drops, and the
-`Capo: N` tab header.
+`test_fingering.py` checks exact pitch, holdable chords, that the melody
+survives a thinned chord, that model preferences choose between playable
+positions, and the artificial-harmonic export.
 
 ## 8. Synthesis
 

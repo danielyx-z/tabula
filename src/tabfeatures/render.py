@@ -29,6 +29,8 @@ def _slide_glyph(slide: Any) -> str:
 def _cell_text(note: dict[str, Any], feature: dict[str, Any] | None) -> str:
     text = str(int(note.get("f", 0)))
     feature = feature or {}
+    if note.get("harmonic"):
+        return text + "*"
     if feature.get("hp"):
         return text + str(feature["hp"])
     if feature.get("slide"):
@@ -179,6 +181,8 @@ def render_tab_with_features(
         legend.append(f"Dead notes: {len(dead)} (x)")
     if any(d.get("staccato") or d.get("kind") == "body_percussion" for d in dead):
         legend.append("x. = body percussion")
+    if any(note.get("harmonic") for note in active_notes):
+        legend.append("* = artificial harmonic (touch 12 frets up)")
     if any(feature.get("hp") for feature in features.values()):
         legend.append("h = hammer-on, p = pull-off")
     if any(feature.get("slide") for feature in features.values()):

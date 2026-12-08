@@ -202,12 +202,10 @@ def _summary(
     pipeline: dict | None = None,
 ) -> dict:
     capo = int(report.get("capo", 0))
-    trials = report.get("capo_scores") or []
-    selected = next((item for item in trials if item.get("capo") == capo), {})
-    open_notes = selected.get("open_notes")
-    if open_notes is None:
-        open_notes = sum(1 for note in records if int(note.get("f", -1)) == 0)
+    frets = [int(note.get("f", 0)) for note in records]
     notes = int(report.get("final_notes") or len(records))
+    open_notes = sum(f == 0 for f in frets)
+    high_notes = sum(f > 6 for f in frets)
     pipeline = pipeline or {}
     alignment = pipeline.get("alignment") or {}
     dead_notes = pipeline.get("dead_notes", exported.get("dead_notes", 0))
@@ -218,14 +216,12 @@ def _summary(
         "feasible_max": report.get("capo_feasible_max"),
         "notes": notes,
         "open_notes": open_notes,
-        "open_rate": selected.get("open_rate"),
-        "high_notes": selected.get("high_notes"),
-        "high_rate": selected.get("high_rate"),
-        "max_fret": selected.get("max_fret"),
-        "mean_fret": selected.get("mean_fret"),
+        "open_rate": open_notes / len(frets) if frets else 0.0,
+        "high_notes": high_notes,
+        "high_rate": high_notes / len(frets) if frets else 0.0,
+        "max_fret": max(frets, default=0),
         "dropped": len(report.get("dropped_chord_tones") or []),
-        "postprocessing": report.get("postprocessing") or {},
-        "raw_difficulty": report.get("raw_difficulty"),
+        "harmonics": int(report.get("harmonics", 0) or 0),
         "dead_notes": int(dead_notes or 0),
         "non_note": int(non_note or 0),
         "hp": int(hp or 0),
@@ -287,20 +283,6 @@ def _guitar_instrument(guitar: str) -> str:
     if MUSCRIPTOR_INSTRUMENTS:
         return MUSCRIPTOR_INSTRUMENTS
     return GUITAR_INSTRUMENTS.get(guitar, GUITAR_INSTRUMENTS[DEFAULT_GUITAR])
-
-
-def _parse_beam(value: str) -> int:
-    """Validate the decoder beam size (1 = greedy)."""
-    raw = str(value or "").strip()
-    if not raw:
-        return 1
-    try:
-        beam = int(raw)
-    except ValueError as exc:
-        raise ValueError("Choose a beam size between 1 and 8.") from exc
-    if not 1 <= beam <= 8:
-        raise ValueError("Choose a beam size between 1 and 8.")
-    return beam
 
 
 def _parse_quantize(value: str) -> tuple[bool, int]:
@@ -1037,7 +1019,6 @@ def _stitch_argv(
     midi_path: Path,
     out_dir: Path,
     title: str = "",
-    beam: int = 1,
     capo: str = "auto",
     force: bool = False,
     dead_threshold: float | None = None,
@@ -1055,7 +1036,6 @@ def _stitch_argv(
         argv += [
             "--checkpoint", str(CHECKPOINT),
             "--vocab", str(VOCAB),
-            "--beam", str(beam),
             "--capo", capo,
             "--max-capo", str(MAX_CAPO),
         ]
@@ -1272,7 +1252,6 @@ def _convert_job(
     audio_name: str | None,
     capo: str,
     guitar: str,
-    beam: int,
     quantize: bool,
     quantize_grid: int,
     dead_threshold: float | None,
@@ -1394,7 +1373,6 @@ def _convert_job(
                 normalized_audio=normalized_audio,
                 midi_path=midi_path,
                 out_dir=out_dir,
-                beam=beam,
                 capo=capo,
                 force=True,
             ),
@@ -1522,7 +1500,6 @@ def convert(
     url: str = Form(""),
     capo: str = Form("auto"),
     guitar: str = Form("acoustic"),
-    beam: str = Form("1"),
     quantize: str = Form("off"),
     dead_threshold: str = Form(""),
     strum: str = Form("normal"),
@@ -1536,7 +1513,6 @@ def convert(
     try:
         capo = _parse_capo(capo)
         guitar = _parse_guitar(guitar)
-        beam_size = _parse_beam(beam)
         quantize_enabled, quantize_grid = _parse_quantize(quantize)
         dead_threshold_value = _parse_dead_threshold(dead_threshold)
         strum_value = _parse_strum(strum)
@@ -1630,7 +1606,6 @@ def convert(
             audio_name=audio_name,
             capo=capo,
             guitar=guitar,
-            beam=beam_size,
             quantize=quantize_enabled,
             quantize_grid=quantize_grid,
             dead_threshold=dead_threshold_value,

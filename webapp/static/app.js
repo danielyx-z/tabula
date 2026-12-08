@@ -23,7 +23,6 @@ import { Mixer } from "/static/mixer.js?v=4";
   const formStatus = byId("form-status");
   const capoSelect = byId("capo-select");
   const guitarSelect = byId("guitar-select");
-  const beamSelect = byId("beam-select");
   const quantizeSelect = byId("quantize-select");
   const deadThresholdInput = byId("dead-threshold");
   const strumSelect = byId("strum-select");
@@ -622,7 +621,6 @@ import { Mixer } from "/static/mixer.js?v=4";
     }
     capoSelect.disabled = value;
     if (guitarSelect) guitarSelect.disabled = value;
-    if (beamSelect) beamSelect.disabled = value;
     if (quantizeSelect) quantizeSelect.disabled = value;
     if (deadThresholdInput) deadThresholdInput.disabled = value;
     if (strumSelect) strumSelect.disabled = value;
@@ -1770,7 +1768,6 @@ import { Mixer } from "/static/mixer.js?v=4";
     }
     body.append("capo", capoSelect.value);
     body.append("guitar", guitarSelect ? guitarSelect.value : "acoustic");
-    body.append("beam", beamSelect ? beamSelect.value : "1");
     if (quantizeSelect) body.append("quantize", quantizeSelect.value);
     if (deadThresholdInput && deadThresholdInput.value !== "") {
       body.append("dead_threshold", deadThresholdInput.value);

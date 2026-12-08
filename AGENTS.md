@@ -226,7 +226,7 @@ is off by default; enable it only if memory becomes tight.
   string labels on the left, bars scrolling under them in a masked marquee
   (two copies, 110 s loop, dashes only — no fake notation, and every line's
   bar lines land on the same column). The "New take" picker is always open;
-  `Advanced` (`#advanced-control`) holds beam search, MuScriptor quantization
+  `Advanced` (`#advanced-control`) holds MuScriptor quantization
   (off / 1/16 / 1/32 / 1/64, audio only) and the dead-note threshold; there is
   no "fast draft" checkbox. Uploads are capped at 20 MB (`TABULA_MAX_AUDIO_MB`
   default 20) and the drop zone just says "Audio · N MB max". The top-right
@@ -259,10 +259,6 @@ is off by default; enable it only if memory becomes tight.
   late against the audio, and needed a +0.93 s alignment hack; now the
   alignment offset is −0.03 s, the score is 14 bars instead of 15 and the whole
   take is 20.6 s instead of 22.1 s. Do not subtract the marker anywhere else.
-- **Rhythm metrics reported 0 %** — `scripts/midi2tab.py` decoded the
-  concatenated multi-chunk token stream as one timeline, so `matched` was
-  always 0. It now passes the chunk-stitched notes (`pred_notes=raw`):
-  onset hit rate @20/60/120 = 97/98.5/100 %, mean onset error 2.4 ticks.
 - **Synthesis quality** — one shared `_fluidsynth_wav` renderer: 44.1 kHz for
   file renders (was 22.05 kHz), reverb 0.18 and gain 0.75 for headroom, then
   peak normalisation to 0.89 with short fades, so six-note chords no longer
@@ -292,50 +288,6 @@ is off by default; enable it only if memory becomes tight.
   correct speed.
 - **Tab measure wrapping** — `notes_to_tab` now wraps at whole-measure
   boundaries so bar lines align across all six strings within each system.
-- **Chunk-boundary duplication** — the T5 decoder could generate past its
-  20-note inference window, and `scripts/midi2tab.py` only stripped one
-  re-emitted context note. Output was therefore not time-sorted, contained
-  exact duplicates, and had notes at onsets the input never had. Each chunk's
-  output is now trimmed to `base_t < t <= last_input_t`, giving 0 duplicates
-  and 0 backwards jumps (lover_girl: 1199 raw notes -> 965, 14 breaks -> 0).
-- **Pitch provenance in `final.mid`** — `final.mid` takes onset, duration and
-  pitch from the input MIDI (ground truth); the model's string is a
-  tie-breaker for a playable position
-  (`fret = pitch - tuning[string] - capo`), so every surviving note is pitched
-  exactly. `raw.mid` stays uncorrected so the model's own pitch errors are
-  still visible. Rare chord-tone drops are listed in the report and change
-  coverage, not pitch accuracy.
-- **Low-position prior** — `assign_onsets()` assigns each onset's chord
-  jointly to unique strings, minimising `(max fret, notes above 6, open
-  strings, sum of frets, span, deviation from the model)`. It compares the
-  capped assignment (candidate frets <= `--max-fret`, default 6) with the
-  uncapped one and keeps the better key, so keeping one note cheap cannot
-  force another to fret 14. `fix_chord_spans`, `limit_jumps` and
-  `repair_overlaps` are capo-aware and also filter by `--max-fret`.
-  On lover_girl: 156 open strings (15.9%), 43 notes above 6 (4.4%, was 104 /
-  10.6%), mean fret 2.73 (was 3.25), max fret 9, 980/980 notes.
-- **Unplayable input chords** — a piano-derived MIDI can contain six-note
-  chords wider than any hand (e.g. Valentine's `[51,58,62,63,67,70]`). The old
-  `fix_chord_spans` re-fingered greedily and could move two notes onto one
-  string, after which `cap_simultaneous` dropped 42 notes. It is now a *joint*
-  per-onset assignment, so it cannot create a string collision; when no
-  voicing fits the target span it falls back to the most compact unique-string
-  voicing (minimising the maximum fret). `playability_pass` also re-assigns
-  any residual collision instead of dropping the note. If the best full
-  voicing still reaches fret 10, `drop_unplayable_chord_tones` removes **one
-  inner tone**, preferring a duplicated pitch class and a compact span, and
-  only if the max drops to <= 9 by at least 2 frets. Valentine drops the
-  duplicated Eb (pitch 63) in 21 chords, keeps the third (67), and uses a
-  compact `5/7/6/7/5` capo-relative voicing: 729/750 notes (97.2%), max fret
-  7, 0 collisions.
-- **Automatic capo** — `--capo auto` scans capo
-  0..min(6, --max-capo, min_input_pitch-40) (higher would need downtuning) and
-  keeps the lexicographically best result:
-  max relative fret, notes above 6, dropped notes, open strings, fret sum,
-  residual span. `final.json`/`final_tab.txt` frets are capo-relative and the
-  tab gets a `Capo: N` header; `raw.*` stays at capo 0. Valentine picks capo
-  1: 237/729 open (32.5%), 47 notes above 6 (6.4%), mean fret 2.23, max 7,
-  score 58.8 vs 42.8 at capo 0.
 - **Dead notes use the muted-guitar program** — GM has a dedicated muted
   electric guitar (program 28), so a dead beat now carries a program change to
   28 and the next beat restores 24 (nylon). The single `x` on the lowest string
@@ -413,17 +365,16 @@ is off by default; enable it only if memory becomes tight.
 - **Rail** — a take replaces the "New take" form: the rail shows the take title,
   facts and exports, then a "Transcribe another" link back to `/`. Auto-scroll
   is always on (the toolbar toggle is gone, `F` unbound).
-- **Fingering reach** — `optimise_measure_fingering` is one beam over the whole
-  piece (not per bar), with a time-aware hand cost: fretted notes within 1.5
-  beats should span <= 2 frets (2.5/fret over), > 3 frets is ~forbidden. Chord
-  span limit is 2 up to fret 7, else 3. A chord
-  that no voicing can reach is thinned (inner tones, duplicated pitch classes
-  first, <= 2 dropped) instead of being left unplayable; those go into
-  `dropped_chord_tones`. Two-note chords are thinned too (a semitone dyad on
-  neighbouring strings is 4+ frets apart). Span limit is 2 up to fret 7, and
-  `enforce_reach` is a final hard check: no chord may exceed 3 frets, the note
-  whose removal shrinks the reach most goes (shortest on a tie). Leehi: chords spanning > 3 frets 38 -> 0, ~80 of
-  1580 notes thinned.
+- **Fingering (T5 + solver)** — `src/model/score.py` forced-decodes the input
+  notes and returns the T5's cost for every valid position (512-token windows,
+  32 notes of context). `src/tablature/fingering.py` is one exact-ish dynamic
+  program over the song that only generates holdable shapes (reach 2 frets up to
+  position 7, else 3; four fingers/barre), charges hand shifts by the time
+  available, cuts ringing notes that are in the way, drops the least important
+  note of an unholdable chord (melody last) and may write a high melody note as
+  an artificial harmonic (`harmonic: true`; fret is an octave below). Do not add
+  repair passes after it; change its costs. Capo is chosen by the solver alone,
+  then the T5 is queried transposed. There is no beam option.
 - **Server is audio-only** — `/api/convert` takes an audio upload or a link
   (no MIDI upload; the old MIDI-only path and `webapp/gp5.py` are gone). The
   job runs detect (parallel), MuScriptor, tab, provisional, align and stitch via
@@ -482,6 +433,3 @@ is off by default; enable it only if memory becomes tight.
 - **ASCII tab padding** — `render_tab_with_features` used to pad each cell
   with spaces ("6  "); the unused part of a cell is now string dashes ("6--")
   so the text tab has no gaps after notes.
-- **One `playability_pass`** — `scripts/midi2tab.py` carried a duplicate copy
-  of the pass; it now imports `tablature.playability.playability_pass`, so the
-  CLI and library cannot drift apart.

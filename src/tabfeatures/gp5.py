@@ -253,7 +253,8 @@ def _note_value(note: dict[str, Any], capo: int) -> int | None:
         return None
     if fret < 0 or fret > 24:
         return None
-    if _TUNING_BY_CANONICAL_STRING[string] + capo + fret != pitch:
+    sounding = _TUNING_BY_CANONICAL_STRING[string] + capo + fret
+    if sounding + (12 if note.get("harmonic") else 0) != pitch:
         return None
     return fret
 
@@ -404,6 +405,7 @@ def build_gp5(
                 "s": int(raw["s"]),
                 "f": value,
                 "kind": "pitched",
+                "harmonic": bool(raw.get("harmonic")),
             }
         )
 
@@ -651,6 +653,11 @@ def build_gp5(
                             string=7 - record["s"],
                             type=gp.NoteType.normal,
                         )
+                        if record.get("harmonic"):
+                            # Fretted an octave below, touched 12 frets up.
+                            gp_note.effect.harmonic = gp.ArtificialHarmonic(
+                                gp.PitchClass(record["pitch"] % 12), gp.Octave.ottava
+                            )
                         if part_start == first:
                             _apply_features(
                                 gp_note,

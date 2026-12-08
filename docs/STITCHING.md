@@ -118,9 +118,8 @@ checked the alignment report.
 
 ### Stage 2: fingering
 
-Runs the existing `scripts/midi2tab.py` with `--no-audio`.  It writes the
-job's own `final.json`, `final.mid`, `final_tab.txt`, and `report.json` into
-`<out-dir>/tabula/`.
+Runs `scripts/midi2tab.py`, which writes the job's own `final.json`,
+`final.mid`, `final_tab.txt`, and `report.json` into `<out-dir>/tabula/`.
 
 ### Stage 3: stitching
 

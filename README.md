@@ -32,7 +32,7 @@ Klang.io transcription quality is technically correct, but it strips away the de
 ### How does it work?
 A small T5 encoder-decoder (2.79M params) reads symbolic MIDI note events (`NOTE_ON`, `NOTE_OFF`, `TIME_SHIFT`) and writes tablature events (`TAB`, `TIME_SHIFT`). A local web app wraps the model.
 
-**Pipeline:** audio → MuScriptor → MIDI → T5 → tab events → playability pass (string assignment, 3-fret hand span, common chord shapes, capo) → audio analysis (dead notes, hammer-ons/pull-offs, downstrokes) → Guitar Pro tab with chord names → export (PDF, MIDI, ASCII tab).
+**Pipeline:** audio → MuScriptor → MIDI → T5 scores every position → playability solver (only fingerings one hand can hold, capo, artificial harmonics) → audio analysis (dead notes, hammer-ons/pull-offs, downstrokes) → Guitar Pro tab with chord names → export (PDF, MIDI, ASCII tab).
 
 ### Other notes
 Training corpus: GuitarSet (360 tracks, 62k notes, split by performance).
