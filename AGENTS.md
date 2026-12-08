@@ -162,12 +162,9 @@ is off by default; enable it only if memory becomes tight.
 - `src/core/quantise.py` — 20-tick grid, shift decomposition, `quantise_notes`,
   **`ticks_to_seconds(tick, tempo_changes, ppq)`** converts tick → seconds
   following a tempo map.
-- `src/audio/synth.py` — FluidSynth guitar synthesis. Writes a temporary MIDI
-  then renders with `fluidsynth -ni -g 1.0 -R 0 -C 0`. **Critical:** FluidSynth
-  writes **stereo** WAVs; `synthesize()` reads `nchan`/`sampwidth` and downmixes
-  to mono before trimming, otherwise interleaved L/R frames are read as
-  twice as many samples and audio plays 2× slow / half-length. Accepts
-  `tempo_changes` and `source_midi_path` to preserve the input tempo map.
+- `src/audio/synth.py` — FluidSynth guitar synthesis. FluidSynth writes
+  **stereo** WAVs; `_fluidsynth_wav` downmixes to mono first, otherwise audio
+  plays 2× slow / half-length.
 - `scripts/midi2tab.py` — `write_tab_midi(path, notes, bpm, ppq,
   source_midi_path, tempo_changes)`. If `source_midi_path` is given, loads that
   MIDI, sets `pm.instruments = []`, appends six string tracks and writes — this

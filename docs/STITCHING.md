@@ -2,17 +2,11 @@
 
 This pipeline adds performance features that a MIDI-only tab cannot represent:
 
-* dead notes / string mutes (`x`) from the per-note classifier, with the
-  audio-only onset heuristic retained as a fallback,
-* matched notes that are actually percussion or other non-note hits replaced
-  with dead notes (`x`),
-* slap-strum chords kept intact with one `x` placed on the lowest free string
-  beneath the chord,
+* dead notes / string mutes (`x`) from the per-note classifier,
 * inferred hammer-ons and pull-offs (`h` / `p`), gated by audio evidence,
-* manually supplied slides, bends, vibrato, and H/P overrides.
+* downstroke marks and chord names.
 
-It does **not** retrain Tabula and does **not** replace the existing
-`scripts/midi2tab.py` fingering stage.  Stage 2 runs that script unchanged.
+It does **not** retrain Tabula.  Stage 2 is `scripts/midi2tab.py`.
 
 ## Inputs and assumptions
 
@@ -57,20 +51,12 @@ Override them with `--checkpoint` / `--vocab` if needed.
 # 2. the existing Tabula MIDI -> tab model
 ... --stage tab
 
-# 3. dead notes, H/P, overlay, ASCII + GP5
+# 3. dead notes, H/P, ASCII + GP5
 ... --stage stitch
 ```
 
 `--stage all` is the default.  Stage 2 reuses an existing
 `<out-dir>/tabula/final.json` unless `--force` is passed.
-
-After editing `articulations.json`, rerun only the last stage:
-
-```bash
-.venv/bin/python scripts/stitch_tab.py \
-  --audio song.wav --midi transcribed.mid --out-dir out/my_song \
-  --stage stitch
-```
 
 ## Outputs
 
@@ -82,9 +68,7 @@ After editing `articulations.json`, rerun only the last stage:
 | `tabula/` | the job's own `final.json`, `final.mid`, `report.json`, logs |
 | `dead_notes.json` | inserted `x` notes, with ticks and confidence |
 | `dead_decisions.json` | per-note classifier scores and keep/dead decisions |
-| `non_note_review.json` | note decisions from the audio heuristic (fallback only) |
 | `hp_review.json` | H/P candidates, accepted/rejected state, gaps, confidence |
-| `articulations.json` | editable manual overlay (created empty) |
 | `tab_with_features.txt` | ASCII tab with `x`, `h`, `p`, slide/bend/vibrato markers |
 | `song.gp5` | real GP5 from `final.json` + the job's `final.mid` |
 | `pipeline_report.json` | counts, guard warnings, output paths |
@@ -123,87 +107,15 @@ Runs `scripts/midi2tab.py`, which writes the job's own `final.json`,
 
 ### Stage 3: stitching
 
-1. Snap candidate ticks to the chosen grid.
-2. Validate matched notes against audio.  A high-confidence non-note on a
-   single string is marked for removal and replaced by a dead note on its
-   original string.
-3. A high-confidence percussive event on a chord with real pitch support is a
-   slap strum: the pitched chord stays and one dead note is placed on the
-   lowest free string, so the `x` renders beneath the chord.
-4. Insert dead notes from unmatched candidates.  Default string policy is
-   `lowest`: try string 1 (low E), then the next free string.  If all strings
-   are occupied in that grid slot, the candidate is skipped and reported.
-5. Merge the dead-note sources, then shorten any sustained note on the same
-   string at a dead-note tick, so the GP5 file never contains a tie and a dead
-   note on the same string at once.
-6. Infer H/P on adjacent same-string notes with conservative model and audio
+1. Run the dead-note classifier (below) and shorten any sustained note on the
+   same string at a dead-note tick, so the GP5 file never contains a tie and a
+   dead note on the same string at once.
+2. Infer H/P on adjacent same-string notes with conservative model and audio
    guards.
-7. Apply `articulations.json` as the final override.
-8. Render ASCII and export GP5.
+3. Render ASCII and export GP5.
 
 `final.json` on disk is never mutated; dead notes are kept separately and
 merged at render/export time.
-
-## Dead-note string policy
-
-```bash
---dead-strings lowest   # default: low E, then next free string
---dead-strings nearest  # start at the nearest pitched note's string
---dead-strings all      # dead strum: every free string
-```
-
-Occupancy is checked on the quantised grid slot, not only on exact ticks, so a
-note at tick 260 cannot collide with a dead note at tick 240 in the ASCII/GP5
-rendering.
-
-## Non-note validation
-
-Matched notes are not automatically trusted.  For each matched percussive
-onset the validator measures:
-
-* harmonicity and `pyin` voiced probability from the onset window,
-* expected-pitch support: energy at the MIDI fundamental and its first
-  harmonics compared with the surrounding analysis band,
-* the pre-reconciliation audio class as a small prior.
-
-The combined non-note score is deliberately not tied to a pitch, string, time,
-or song.  A score at or above `--non-note-min-confidence` (default `0.60`)
-converts the note to a dead note on its original string.
-
-A percussive event on a chord is handled additively when at least one chord
-tone has real pitch support (`--slap-min-pitch-support`, default `0.12`).  The
-chord is kept and one `x` is placed on the lowest free string, which renders
-beneath the chord.  This is the slap-strum case.
-
-If a note has no matched onset, a nearby unmatched dead/percussive onset within
-one grid cell can still validate it.  This catches dead notes where the audio
-and MIDI clocks drift by a fraction of a grid cell.  The unmatched fallback
-uses `--non-note-unmatched-min-confidence` (default `0.50`) and ignores
-onsets above `--non-note-unmatched-max-harmonic-ratio` (default `0.70`) because
-those are probably real notes that merely failed alignment.
-
-Scores at or above `--non-note-review-confidence` (default `0.45`) but below
-the conversion threshold are left as notes.  All candidates at or above the
-review threshold are written to `non_note_review.json`, including the ones
-that were converted, so every automatic decision can be inspected.  The
-review entry's `action` is `replace`, `slap`, or `review`.
-
-Ambiguous and medium-confidence events are never silently removed.  To keep a
-note that the validator removed, add an overlay entry with `"keep": true` or
-`"non_note": false` at that `(t, s)`.  Disable the validator with
-`--no-non-note`.
-
-A short repeated run on one string and pitch is handled as context.  If at
-least four hits in the run are confident non-notes, the run spans at least two
-quarter notes, and a majority of the run is non-note evidence, remaining
-matched notes in that run are also converted.  This covers a percussion tap
-that happens to excite a stable pitch on one hit.  Those entries use
-`source: audio_non_note_run` and `reason: repeated_non_note_run` in
-`dead_notes.json` / `non_note_review.json`.
-
-Existing jobs created before raw audio classes were preserved are backfilled
-from `audio_events.json` when Stage 3 is resumed.  Re-run `--stage audio`
-first if that raw file is also missing.
 
 ## Per-note dead-note classifier
 
@@ -229,9 +141,7 @@ pitched in the output but is omitted from classifier training, because the MIDI
 transcription cannot separate its pitched and dead content.  `dead_decisions.json` records every
 score, and `dead_notes.json` is what the GP5 renderer consumes.
 
-The old audio heuristic remains available as a fallback when no model exists.
-Use `--audio-extra-dead` to also insert unmatched audio onsets while the
-classifier is active.
+Without a trained model no dead notes are written.
 
 Train the model from reviewed sessions:
 
@@ -270,57 +180,12 @@ model-only rules.  Every candidate, accepted or rejected, is written to
 `hp_review.json` with its metrics and rejection reason.  Disable inference
 entirely with `--no-auto-hp`.
 
-## Manual overlay
-
-`articulations.json` is tick-based:
-
-```json
-{
-  "version": 1,
-  "notes": [
-    {"t": 480,  "s": 3, "f": 7, "hammer": true},
-    {"t": 720,  "s": 3, "f": 7, "hammer": false},
-    {"t": 960,  "s": 3, "f": 9, "slide": "legatoSlideTo"},
-    {"t": 1440, "s": 3, "f": 9, "vibrato": true},
-    {"t": 1920, "s": 3, "f": 9, "bend": [[0, 0], [12, 2]]},
-    {"t": 2400, "s": 2, "f": 5, "dead": true}
-  ]
-}
-```
-
-* `t` is PPQ-960 ticks; use `hp_review.json` / `dead_notes.json` for values.
-* `s` is `1 = low E` through `6 = high E`.
-* `f` is the capo-relative fret from `final.json`; if supplied it must match.
-* `hammer: false` or `"hp": "none"` clears an inferred H/P.
-* `slide` accepts `shiftSlideTo`, `legatoSlideTo`, `outDownwards`,
-  `outUpwards`, `intoFromBelow`, `intoFromAbove` (plus short aliases).
-* `bend` points are `[position, value]` with `position` 0..12 and `value` 0..12
-  semitones; the optional object form also accepts a `type` such as `bend`,
-  `bendRelease`, `dip`, or `prebend`.
-* `"dead": true` converts the note at that `(t, s)` to an `x`; if no pitched
-  note exists there, it adds a dead note.
-* `"keep": true` (or `"non_note": false`) keeps a note that the automatic
-  non-note validator removed, and removes that automatic replacement.
-
 ## Tuning knobs
 
 * `--grid 1/16` — grid used for snapping audio events (also `1/8`, `1/32`,
   triplet forms, or a tick count).
-* `--min-confidence 0.6` — unmatched dead-note candidate threshold.  Lower it
-  to review more candidates; the full list is in `percussion_events.json`.
-* `--non-note-min-confidence 0.60` — matched non-note conversion threshold;
-  candidates at `--non-note-review-confidence` and above are reported.
-* `--non-note-unmatched-min-confidence 0.50` — conversion threshold for notes
-  validated by a nearby unmatched percussive onset.
-* `--non-note-unmatched-max-harmonic-ratio 0.70` — ignore unmatched onsets
-  that look harmonic rather than percussive.
-* `--slap-min-pitch-support 0.12` — chord pitch support needed to keep a
-  percussive chord and add an `x` beneath it instead of replacing notes.
-* `--no-non-note` — disable matched non-note conversion.
 * `--min-match-rate 0.5` — safety guard against mismatched audio/MIDI.
-* `--dead-strings lowest|nearest|all`.
 * `--dead-model PATH`, `--no-dead-model`, `--dead-threshold` — classifier controls.
-* `--audio-extra-dead` — also insert unmatched audio onsets in classifier mode.
 * `--hp-max-gap-beats 0.35`, `--hp-max-interval 5`, `--ring-tolerance 40`.
 * `--hp-min-confidence 0.85`, `--no-hp-audio` — tune or disable the audio gate.
 * `--strum off|low|normal|high` — downstroke detection (see below); `--no-strum`

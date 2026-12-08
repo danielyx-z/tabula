@@ -1526,7 +1526,6 @@ import { Mixer } from "/static/mixer.js?v=4";
     const openNotes = Number(summary.open_notes) || 0;
     const highNotes = Number(summary.high_notes) || 0;
     const deadNotes = Number(summary.dead_notes) || 0;
-    const nonNoteCount = Number(summary.non_note) || 0;
     const hpCount = Number(summary.hp) || 0;
     const dropped = Number(summary.dropped) || 0;
     const capo = Number(summary.capo) || 0;
@@ -1550,7 +1549,7 @@ import { Mixer } from "/static/mixer.js?v=4";
       factDead,
       hasAlignment ? deadNotes.toLocaleString() : "—",
       hasAlignment
-        ? "Dead notes inserted for percussion and other non-note hits."
+        ? "Muted hits found by the dead-note classifier."
         : "Only available for audio + MIDI takes."
     );
     setFact(
@@ -1988,7 +1987,6 @@ import { Mixer } from "/static/mixer.js?v=4";
         high_notes: 0,
         dropped: Array.isArray(report.dropped_chord_tones) ? report.dropped_chord_tones.length : 0,
         dead_notes: 0,
-        non_note: 0,
         hp: 0,
         exported: report.exported || {},
       };

@@ -38,11 +38,8 @@ sys.path.insert(0, str(ROOT / "src"))
 from tabfeatures import (  # noqa: E402
     PPQ,
     align_events,
-    apply_overlay,
     detect_audio_events,
     infer_hp,
-    insert_dead_notes,
-    load_overlay,
     parse_grid,
     read_midi_notes,
     render_tab_with_features,
@@ -58,8 +55,6 @@ from tabfeatures.deadnotes.model import (  # noqa: E402
 )
 from tabfeatures.evidence import AudioAnalysis  # noqa: E402
 from tabfeatures.gp5 import build_gp5  # noqa: E402
-from tabfeatures.non_note import detect_non_notes  # noqa: E402
-from tabfeatures.overlay import empty_overlay  # noqa: E402
 from tabfeatures.strum import detect_strums  # noqa: E402
 from tabfeatures.ticks import tick_to_seconds  # noqa: E402
 
@@ -282,14 +277,6 @@ def _dead_model_path(args: argparse.Namespace) -> Path | None:
     return DEFAULT_MODEL_DIR if (DEFAULT_MODEL_DIR / "metadata.json").is_file() else None
 
 
-def _ensure_overlay(path: Path) -> Path:
-    if not path.exists():
-        path.parent.mkdir(parents=True, exist_ok=True)
-        _write_json(path, empty_overlay())
-        print(f"[stitch] created overlay template {path}", flush=True)
-    return path
-
-
 def run_stage_stitch(args: argparse.Namespace, out: Path, grid_ticks: int) -> dict[str, Any]:
     tab_dir = out / "tabula"
     final_json = tab_dir / "final.json"
@@ -400,23 +387,19 @@ def run_stage_stitch(args: argparse.Namespace, out: Path, grid_ticks: int) -> di
         if dead_model is None:
             print(f"[stitch] dead-note model not found at {dead_model_path}", flush=True)
 
-    analysis: AudioAnalysis | None = None
-    if (dead_model is None and args.non_note) or (args.auto_hp and args.hp_audio):
+    analysis = None
+    if args.auto_hp and args.hp_audio:
         print("[stitch] measuring audio note evidence ...", flush=True)
         analysis = AudioAnalysis.load(args.audio, sr=args.sr)
 
     tick_seconds = None
-    if analysis is not None or args.auto_hp:
+    if args.auto_hp:
         pm, _ = read_midi_notes(timing_midi)
         tick_seconds = lambda tick: tick_to_seconds(pm, tick)
 
-    non_note_dead: list[dict[str, Any]] = []
-    non_note_review: list[dict[str, Any]] = []
-    non_note_stats: dict[str, Any] = {"enabled": False}
     classifier_dead: list[dict[str, Any]] = []
     classifier_decisions: list[dict[str, Any]] = []
     classifier_stats: dict[str, Any] = {"enabled": False}
-
     if dead_model is not None:
         dead_threshold = (
             float(args.dead_threshold)
@@ -439,54 +422,13 @@ def run_stage_stitch(args: argparse.Namespace, out: Path, grid_ticks: int) -> di
                 drop_noise=args.drop_noise,
             )
         )
-        _write_json(out / "dead_decisions.json", classifier_decisions)
-        non_note_stats = {
-            "enabled": False,
-            "reason": "dead_classifier_active",
-        }
         print(
             f"[stitch] dead-note classifier: {classifier_stats.get('dead', 0)} "
             f"dead, {classifier_stats.get('noise', 0)} noise of "
             f"{classifier_stats.get('predictions', 0)} notes",
             flush=True,
         )
-    elif args.non_note:
-        final_notes, non_note_dead, non_note_review, non_note_stats = detect_non_notes(
-            final_notes,
-            events,
-            analysis=analysis,
-            grid_ticks=grid_ticks,
-            min_confidence=args.non_note_min_confidence,
-            unmatched_min_confidence=args.non_note_unmatched_min_confidence,
-            unmatched_max_harmonic_ratio=args.non_note_unmatched_max_harmonic_ratio,
-            review_confidence=args.non_note_review_confidence,
-            slap_min_pitch_support=args.slap_min_pitch_support,
-        )
-        print(
-            f"[stitch] non-note evidence: {non_note_stats.get('converted', 0)} replaced, "
-            f"{non_note_stats.get('slap', 0)} slap markers, "
-            f"{non_note_stats.get('reviewed', 0)} in review",
-            flush=True,
-        )
-
-    audio_dead: list[dict[str, Any]] = []
-    dead_stats: dict[str, Any] = {
-        "enabled": False,
-        "reason": "dead_classifier_active" if dead_model is not None else "disabled",
-    }
-    if dead_model is None or args.audio_extra_dead:
-        audio_dead, dead_stats = insert_dead_notes(
-            final_notes,
-            events,
-            strings=args.dead_strings,
-            grid_ticks=grid_ticks,
-            min_confidence=args.min_confidence,
-            skip_ticks=(
-                set(non_note_stats.get("used_event_ticks", []))
-                | set(non_note_stats.get("protected_ticks", []))
-            ),
-        )
-    dead_notes = merge_dead_notes(non_note_dead, classifier_dead, audio_dead)
+    dead_notes = merge_dead_notes(classifier_dead)
     final_notes = trim_notes_for_dead(final_notes, dead_notes)
 
     if args.auto_hp:
@@ -509,15 +451,6 @@ def run_stage_stitch(args: argparse.Namespace, out: Path, grid_ticks: int) -> di
         if note.get("harmonic"):
             features.pop((int(note["t"]), int(note["s"])), None)
 
-    overlay_path = (
-        _user_path(args.articulations)
-        if args.articulations
-        else out / "articulations.json"
-    )
-    overlay = load_overlay(_ensure_overlay(overlay_path))
-    final_notes, dead_notes, features, overlay_errors = apply_overlay(
-        final_notes, dead_notes, features, overlay
-    )
     # Notes the tab no longer plays (dead-note and noise conversions, overlay
     # drops).  They are still in final.mid, so the player's MIDI audio needs to
     # know to leave them out, otherwise a dead note sounds as a pitched note.
@@ -579,7 +512,6 @@ def run_stage_stitch(args: argparse.Namespace, out: Path, grid_ticks: int) -> di
     _write_json(out / "strums.json", sorted(int(tick) for tick in strokes))
     _write_json(out / "dead_decisions.json", classifier_decisions)
     _write_json(out / "hp_review.json", hp_review)
-    _write_json(out / "non_note_review.json", non_note_review)
 
     gp5_info: dict[str, Any] | None = None
     gp5_path = out / "song.gp5"
@@ -606,14 +538,10 @@ def run_stage_stitch(args: argparse.Namespace, out: Path, grid_ticks: int) -> di
         "capo": capo,
         "notes": len(final_notes),
         "dead_notes": len(dead_notes),
-        "dead_stats": dead_stats,
-        "non_note": non_note_stats,
         "dead_classifier": classifier_stats,
         "hp_candidates": len(hp_review),
         "hp_inferred": hp_inferred,
         "hp_applied": hp_applied,
-        "overlay": str(overlay_path),
-        "overlay_errors": overlay_errors,
         "alignment": alignment,
         "strums": strum_count,
         "gp5_timing_midi": str(timing_midi),
@@ -624,7 +552,6 @@ def run_stage_stitch(args: argparse.Namespace, out: Path, grid_ticks: int) -> di
             "dead_notes": str(out / "dead_notes.json"),
             "dead_decisions": str(out / "dead_decisions.json"),
             "hp_review": str(out / "hp_review.json"),
-            "non_note_review": str(out / "non_note_review.json"),
         },
     }
     _write_json(out / "pipeline_report.json", pipeline_report)
@@ -634,8 +561,6 @@ def run_stage_stitch(args: argparse.Namespace, out: Path, grid_ticks: int) -> di
         f"{hp_inferred}/{len(hp_review)} H/P accepted",
         flush=True,
     )
-    for error in overlay_errors:
-        print(f"[stitch] overlay error: {error}", flush=True)
     print(f"[stitch] wrote {tab_path}", flush=True)
     if gp5_info:
         print(f"[stitch] wrote {gp5_path}", flush=True)
@@ -689,31 +614,6 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     parser.add_argument(
-        "--dead-strings",
-        choices=("lowest", "nearest", "all"),
-        default="lowest",
-        help="string placement for dead notes (default: lowest)",
-    )
-    parser.add_argument(
-        "--min-confidence",
-        type=float,
-        default=0.6,
-        help="minimum dead-note confidence (default: 0.6)",
-    )
-    parser.add_argument(
-        "--no-non-note",
-        dest="non_note",
-        action="store_false",
-        default=True,
-        help="disable automatic conversion of matched non-note hits to dead notes",
-    )
-    parser.add_argument(
-        "--non-note-min-confidence",
-        type=float,
-        default=0.60,
-        help="minimum score to convert a matched non-note to X (default: 0.60)",
-    )
-    parser.add_argument(
         "--dead-model",
         default=None,
         help=(
@@ -738,47 +638,6 @@ def build_parser() -> argparse.ArgumentParser:
         help=(
             "remove notes the classifier calls noise (off by default: a note "
             "MuScriptor heard stays in the tab)"
-        ),
-    )
-    parser.add_argument(
-        "--audio-extra-dead",
-        action="store_true",
-        help=(
-            "also insert dead notes from unmatched audio onsets when the "
-            "classifier is active"
-        ),
-    )
-    parser.add_argument(
-        "--non-note-unmatched-min-confidence",
-        type=float,
-        default=0.50,
-        help=(
-            "minimum score to convert a note using a nearby unmatched "
-            "percussive onset (default: 0.50)"
-        ),
-    )
-    parser.add_argument(
-        "--non-note-unmatched-max-harmonic-ratio",
-        type=float,
-        default=0.70,
-        help=(
-            "ignore unmatched onsets above this harmonic ratio as likely "
-            "real notes (default: 0.70)"
-        ),
-    )
-    parser.add_argument(
-        "--non-note-review-confidence",
-        type=float,
-        default=0.45,
-        help="minimum score to record a non-note candidate in review (default: 0.45)",
-    )
-    parser.add_argument(
-        "--slap-min-pitch-support",
-        type=float,
-        default=0.12,
-        help=(
-            "minimum chord pitch support to keep a percussive chord and add "
-            "an x beneath it (default: 0.12)"
         ),
     )
     parser.add_argument(
@@ -863,11 +722,6 @@ def build_parser() -> argparse.ArgumentParser:
         "--no-strum",
         action="store_true",
         help="same as --strum off",
-    )
-    parser.add_argument(
-        "--articulations",
-        default=None,
-        help="manual overlay JSON (default: <out-dir>/articulations.json)",
     )
 
     parser.add_argument("--sr", type=int, default=22050, help="audio analysis sample rate")

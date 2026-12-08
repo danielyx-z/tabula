@@ -181,18 +181,8 @@ steel. The wrapper writes a temporary MIDI, renders with
 normalises peak to 0.89, and adds a 5 ms fade in/out. `tests/test_synth.py`
 checks tuning, level and determinism.
 
-**Stereo downmix:** FluidSynth writes stereo WAVs. `synthesize()` reads
-`getnchannels()`/`getsampwidth()` and downmixes to mono before trimming so
-interleaved L/R frames are not read as twice as many samples (previously this
-made audio play 2× slow and half-length).
-
-**Tempo map preservation:** `synthesize()` accepts `tempo_changes` and
-`source_midi_path`; `_write_temp_midi` loads the source MIDI, drops its
-instruments, appends six string tracks and writes, keeping every original
-tempo/key/time change. Note times are converted from ticks to seconds via
-`ticks_to_seconds(tick, tempo_changes, ppq)`.
-
-The old Karplus-Strong implementation was removed entirely.
+**Stereo downmix:** FluidSynth writes stereo WAVs; they are downmixed to mono
+before trimming, otherwise audio plays 2× slow and half-length.
 
 ## Not proved
 

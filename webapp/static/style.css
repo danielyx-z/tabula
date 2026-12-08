@@ -30,7 +30,6 @@
   font-display: swap;
 }
 
-
 :root {
   --font-sans: "Instrument Sans", "Helvetica Neue", Helvetica, Arial, sans-serif;
   --font-serif: "Instrument Serif", Georgia, "Times New Roman", serif;
@@ -232,11 +231,6 @@ a:hover {
   background: var(--line-strong);
 }
 
-.meta-sep {
-  padding: 0 2px;
-  color: var(--line-strong);
-}
-
 .workspace {
   display: grid;
   grid-template-columns: var(--rail-width, 360px) 8px minmax(0, 1fr);
@@ -310,8 +304,7 @@ body.is-resizing-rail * {
   border-top: 0;
 }
 
-.section-heading h2,
-.how-section h2 {
+.section-heading h2 {
   margin: 0;
   color: var(--ink);
   font-size: 14.5px;
@@ -377,123 +370,6 @@ body.is-resizing-rail * {
 
 .upload-section form {
   margin-top: 16px;
-}
-
-.drop-zone {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  min-height: 174px;
-  padding: 20px 16px;
-  color: var(--ink);
-  text-align: center;
-  cursor: pointer;
-  background: rgba(255, 253, 248, 0.42);
-  border: 1px dashed var(--line-strong);
-  border-radius: 3px;
-  transition: border-color 180ms ease, background-color 180ms ease;
-}
-
-.drop-zone:hover,
-.drop-zone.is-dragging {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-}
-
-.drop-zone:focus-within {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-.drop-zone.has-file {
-  min-height: 136px;
-  background: transparent;
-  border-style: solid;
-  border-color: var(--line);
-}
-
-.drop-icon {
-  width: 35px;
-  height: 35px;
-  margin-bottom: 2px;
-  color: var(--accent-ink);
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.3;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.drop-icon circle {
-  fill: currentColor;
-  stroke: none;
-}
-
-.drop-title {
-  font-size: 14.5px;
-  font-weight: 600;
-  letter-spacing: -0.005em;
-}
-
-.drop-hint {
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.hint-sep {
-  padding: 0 2px;
-}
-
-.selected-file {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  margin-top: 9px;
-  padding: 8px 0 9px 2px;
-  border-bottom: 1px solid var(--line);
-}
-
-.file-glyph {
-  display: grid;
-  flex: 0 0 auto;
-  width: 18px;
-  height: 18px;
-  place-items: center;
-  color: var(--muted);
-}
-
-.file-glyph svg {
-  width: 17px;
-  height: 17px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.25;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.file-copy {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
-}
-
-.file-name {
-  overflow: hidden;
-  font-size: 12.5px;
-  font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.file-size {
-  color: var(--muted);
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
 }
 
 .icon-button {
@@ -708,71 +584,6 @@ body.is-resizing-rail * {
   line-height: 1.45;
 }
 
-.fine-sep {
-  padding: 0 3px;
-  color: var(--line-strong);
-}
-
-.how-section h2 {
-  font-size: 12px;
-  letter-spacing: 0.01em;
-}
-
-.steps {
-  display: grid;
-  gap: 0;
-  margin: 14px 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.steps li {
-  position: relative;
-  margin-left: 4px;
-  padding: 0 0 18px 22px;
-  border-left: 1px solid var(--line);
-}
-
-.steps li:last-child {
-  padding-bottom: 0;
-  border-left-color: transparent;
-}
-
-.steps li::before {
-  position: absolute;
-  top: 5px;
-  left: -3.5px;
-  width: 6px;
-  height: 6px;
-  content: "";
-  background: var(--canvas);
-  border: 1.5px solid var(--line-strong);
-  border-radius: 50%;
-}
-
-.steps li:first-child::before {
-  background: var(--accent);
-  border-color: var(--accent);
-}
-
-.steps strong {
-  color: var(--ink);
-  font-size: 12.5px;
-  font-weight: 600;
-}
-
-.steps p {
-  max-width: 30ch;
-  margin: 2px 0 0;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.45;
-}
-
-.step-rule {
-  display: none;
-}
-
 .score-stage {
   position: relative;
   display: flex;
@@ -890,14 +701,6 @@ body.is-resizing-rail * {
   max-width: 340px;
   justify-self: end;
 }
-
-
-
-
-
-
-
-
 
 .empty-copy h1 {
   max-width: 14ch;
@@ -1438,43 +1241,8 @@ body.is-resizing-rail * {
   color: var(--surface);
 }
 
-.toolbar-toggle.is-muted {
-  background: var(--canvas-deep);
-  border-color: var(--line);
-  color: var(--muted);
-}
-
 .toolbar-toggle.is-on svg {
   stroke: var(--surface);
-}
-
-.speed-label {
-  flex: 0 0 auto;
-  color: var(--muted);
-  font-size: 11px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  margin-right: 6px;
-  white-space: nowrap;
-}
-
-.toolbar-select {
-  flex: 0 0 auto;
-  min-width: 56px;
-  height: 30px;
-  padding: 2px 8px;
-  font-size: 12px;
-  font-family: var(--font-sans);
-  color: var(--ink);
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 3px;
-  cursor: pointer;
-}
-
-.volume-wrap {
-  flex: 0 0 auto;
-  width: 78px;
 }
 
 .toolbar-seek {
@@ -1674,17 +1442,8 @@ body.is-resizing-rail * {
     border-bottom: 1px solid var(--line);
   }
 
-  .how-section {
-    display: none;
-  }
-
   .topbar {
     padding: 14px 20px;
-  }
-
-  .meta-sep,
-  .meta-long {
-    display: none;
   }
 
   .score-stage {
@@ -2050,15 +1809,6 @@ body.is-resizing-rail * {
   max-width: 470px;
 }
 
-
-
-
-
-
-
-
-
-
 /* ---------- Loading mark: a scan across the strings ---------- */
 .working-mark {
   width: 260px;
@@ -2186,7 +1936,6 @@ body.is-resizing-rail * {
     padding-top: 30px;
   }
 }
-
 
 /* The upload picker is always open; only the take it produces can collapse. */
 .upload-heading {
@@ -2421,11 +2170,6 @@ body.is-resizing-rail * {
   font-weight: 600;
 }
 
-.advanced-hint {
-  color: var(--muted);
-  font-size: 10.5px;
-}
-
 .advanced-body {
   display: flex;
   flex-direction: column;
@@ -2523,11 +2267,6 @@ body.is-resizing-rail * {
   align-items: center;
   flex-wrap: nowrap;
   gap: 10px;
-}
-
-.toolbar-playback .volume-wrap input[type="range"] {
-  width: 72px;
-  accent-color: var(--accent);
 }
 
 /* A rejected file is explained in the drop zone itself. */

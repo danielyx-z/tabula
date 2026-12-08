@@ -211,10 +211,8 @@ trims to MIDI length + 0.5 s release tail, normalises peak to 0.89, and adds
 a 5 ms fade in/out. It is deterministic for a given note list, so each WAV is
 derived only from its own MIDI.
 
-**Stereo downmix:** FluidSynth writes stereo WAVs (interleaved L/R frames).
-`synthesize()` reads `wave.getnchannels()`/`getsampwidth()` and downmixes to
-mono **before** trimming, so interleaved frames are not read as twice as many
-samples. Without this downmix, audio plays 2× slow and is cut at half length.
+**Stereo downmix:** FluidSynth writes stereo WAVs; they are downmixed to mono
+before anything else reads them.
 
 Each MIDI file uses **one track per string** (`string 1` … `string 6`,
 program 24 = GM Acoustic Guitar (nylon) / Live HQ "Concert Nylon Guitar"). A
@@ -224,89 +222,9 @@ Input MIDI without string information goes on a `pitch only` track.
 
 ### Tempo map preservation
 
-All three output MIDI files (`input.mid`, `raw.mid`, `final.mid`) preserve the
-source file's complete tempo map (every tempo, key and time signature change),
-not a single constant BPM. `input.mid` is the parsed pitch-only input;
-`raw.mid` and `final.mid` are written by `write_tab_midi`, which loads
-`source_midi_path`, sets `pm.instruments = []`, appends six string tracks, and
-writes — note times are converted from ticks to seconds via
-`ticks_to_seconds(tick, tempo_changes, ppq)` following the original tempo map.
-The same path is used for WAV synthesis, so rendered audio timing matches the
-source.
-
-`report.json`:
-
-```json
-{
-  "comparison": {
-    "input_notes": 133,
-    "raw_notes": 130,
-    "aligned": 114,
-    "pitch_correct": 57,
-    "pitch_accuracy": 0.4286,
-    "tab_exact": 0,
-    "tab_accuracy": 0.0
-  },
-  "final_comparison": {
-    "input_notes": 133,
-    "pred_notes": 133,
-    "pitch_correct": 133,
-    "pitch_accuracy": 1.0
-  },
-  "rhythm": {
-    "matched": 120,
-    "missing": 13,
-    "extra": 10,
-    "onset_hit_rate_20": 0.65,
-    "onset_hit_rate_60": 0.82,
-    "onset_hit_rate_120": 0.91,
-    "median_onset_error": 40.0,
-    "mean_onset_error": 52.3,
-    "median_ioi_error": 35.0,
-    "mean_ioi_error": 48.1,
-    "median_dur_error": 120.0,
-    "mean_dur_error": 180.5
-  },
-  "max_fret": 6,
-  "soft_fret": 6,
-  "capo": 0,
-  "capo_feasible_max": 0,
-  "capo_scores": [
-    {
-      "capo": 0,
-      "open_notes": 41,
-      "open_rate": 0.3333,
-      "high_notes": 3,
-      "high_rate": 0.0244,
-      "mean_fret": 2.1,
-      "max_fret": 8,
-      "dropped": 0,
-      "score": 52.1,
-      "key": [8, 3, 0, 82, 259, 1]
-    }
-  ],
-  "dropped_chord_tones": [],
-  "postprocessing": {
-    "dropped_impossible": 0,
-    "dropped_chord_tones": [],
-    "refingered_chord_span": 10,
-    "refingered_jump": 31,
-    "refingered_onset": 12
-  },
-  "final_notes": 133
-}
-```
-
-`capo_scores` has one entry for every feasible capo. Selection uses the
-lexicographic `key` (maximum relative fret, notes above 6, dropped notes,
-non-open strings, fret sum, residual span); `score` is a 0–100 display value.
-`dropped_chord_tones` lists any inner tone removed by the unplayable-chord
-policy. If a tone is dropped, `final_comparison.pred_notes` is lower than
-`input_notes`; otherwise the final note count matches the input.
-
-`tab_accuracy` is exact `(string, fret)` agreement with the input's fingering.
-For a plain MIDI input there is no ground-truth fingering, so it is only
-meaningful when the input came from an annotated dataset.
+`final.mid` keeps the source file's complete tempo, key and time-signature map:
+`write_tab_midi` loads the source MIDI, replaces its instruments with six string
+tracks and converts note ticks to seconds with `ticks_to_seconds`.
 
 ## 9. Techniques
 
